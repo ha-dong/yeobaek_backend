@@ -174,7 +174,8 @@ create unique index uq_member_rel_pair
 -- 모임 게시글 (tbl_place 참조)
 create table tbl_get_together (
                                   id bigint generated always as identity primary key,
-                                  place_id bigint not null,
+                                  place_id bigint,                                      -- 지도에서 고른 장소 (고르기 전에는 null)
+                                  place_name varchar(255),                              -- 모임 장소 이름
                                   together_title varchar(255) not null,
                                   together_content text not null,
                                   together_purpose together_purpose default 'spot',     -- (장소/관광: SPOT, 식사: MEAL)
