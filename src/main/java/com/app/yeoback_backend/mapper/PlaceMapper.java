@@ -4,6 +4,7 @@ import com.app.yeoback_backend.dto.PlaceDTO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 @Mapper
@@ -15,4 +16,6 @@ public interface PlaceMapper {
     // 외부 장소 id(구글 / 카카오)로 이미 저장된 장소 조회
     public Optional<PlaceDTO> selectByExternalId(@Param("googlePlaceId") String googlePlaceId,
                                                  @Param("kakaoPlaceId") String kakaoPlaceId);
+    // 번호들로 장소 조회
+    public List<PlaceDTO> selectByIds(@Param("ids") List<Long> ids);
 }

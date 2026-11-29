@@ -5,6 +5,7 @@ import com.app.yeoback_backend.mapper.PlaceMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -22,5 +23,9 @@ public class PlaceDAO {
     // 외부 장소 id(구글 / 카카오)로 이미 저장된 장소 조회
     public Optional<PlaceDTO> findByExternalId(String googlePlaceId, String kakaoPlaceId) {
         return placeMapper.selectByExternalId(googlePlaceId, kakaoPlaceId);
+    }
+    // 번호들로 장소 조회 (모임 장소 확인용)
+    public List<PlaceDTO> findByIds(List<Long> ids) {
+        return placeMapper.selectByIds(ids);
     }
 }
