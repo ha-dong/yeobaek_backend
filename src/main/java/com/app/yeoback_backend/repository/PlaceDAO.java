@@ -9,8 +9,8 @@ import org.springframework.stereotype.Repository; // "DB 담당" 이라고 Sprin
 
 import java.util.List;
 
-@Repository /* 해석: 저장소(DB 담당 직원), 기능: Bean 으로 등록 + DB 오류를 Spring 공통 오류로 바꿔 줌 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Repository
+@RequiredArgsConstructor
 public class PlaceDAO {
     private final PlaceMapper placeMapper;
 

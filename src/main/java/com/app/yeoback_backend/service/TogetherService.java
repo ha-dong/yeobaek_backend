@@ -23,9 +23,9 @@ import java.time.LocalDateTime; // 날짜 + 시각 (예: 2026-11-10T19:00)
 import java.util.ArrayList; // 크기가 늘어나는 목록
 import java.util.List;
 
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
-@Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */ // 메서드 안의 DB 작업을 한 묶음으로
+@Service
+@RequiredArgsConstructor
+@Transactional // 메서드 안의 DB 작업을 한 묶음으로
 public class TogetherService {
     private static final int MAX_PHOTOS = 10; //모임 사진은 최대 10장
 
@@ -39,7 +39,7 @@ public class TogetherService {
     // [채팅 끝]
 
     // 모임 만들기 (memberId = 로그인한 사람)
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public Long create(TogetherDTO togetherDTO, Long memberId) {
         check(togetherDTO); //규칙 검사 (성격 · 거리 · 인원 · 제목 · 내용 · 장소 ·날짜와 시간)
         togetherDAO.save(togetherDTO); // 시작 · 끝 시간은 화면에서 고른 값이 그대로 들어감 (전에는 now() 고정)
@@ -75,7 +75,7 @@ public class TogetherService {
     }
 
     // 모임 고치기 (모임장만)
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public void modify(TogetherDTO togetherDTO, Long memberId) {
         togetherDAO.lock(togetherDTO.getId()); //고치는 동안 누가 들어와서 인원이 바뀌지 않게 잠금
         TogetherDTO saved = getTogether(togetherDTO.getId()); // 없는 모임이면 404
@@ -93,7 +93,7 @@ public class TogetherService {
     }
 
     // 모집 중(open) / 마감(close) / 완료(ended) 바꾸기 (모임장만)
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public void changeStatus(Long togetherId, Long memberId, String togetherStatus) {
         togetherDAO.lock(togetherId); // 상태를 바꾸는 순간 누가 들어오지 않게 잠금
         TogetherDTO saved = getTogether(togetherId); // 없는 모임이면 404
@@ -115,7 +115,7 @@ public class TogetherService {
 
     // 모임 들어가기 (화면의 "모임 대화 들어가기" 를 처음 누를 때)
     // void → int : 들어간 뒤의 인원을 돌려줌
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public int join(Long togetherId, Long memberId) {
         // ★ 줄 세우기: 같은 모임에 동시에 온 요청을 한 명씩 처리 (이 메서드가 끝나면 자동으로 풀림)
         //   비유: 한 칸 화장실의 문 잠금. 없으면 두 번 누른 요청 둘 다 "아직 없네?" 하고 두 번 들어가요
@@ -144,7 +144,7 @@ public class TogetherService {
     }
 
     // 모임 나가기
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public int leave(Long togetherId, Long memberId) {
         togetherDAO.lock(togetherId); // 입장과 같은 줄에 세움 → 동시에 들어오고 나가도 인원이 정확
         getTogether(togetherId); // 없는 모임이면 404
@@ -160,7 +160,7 @@ public class TogetherService {
         return togetherDAO.findMemberCount(togetherId); // 줄어든 인원
     }
 
-    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
+    @LogStatus
     public List<Long> addPhotos(Long togetherId, Long memberId, List<MultipartFile> files) { // 모임 사진 올리기 (모임장만, 최대 10장) → 컨트롤러 POST /{id}/photos 가 부름
         togetherDAO.lock(togetherId); // 동시에 두 번 올려서 10장을 넘기지 않게 잠금
         getTogether(togetherId); // 없는 모임이면 404

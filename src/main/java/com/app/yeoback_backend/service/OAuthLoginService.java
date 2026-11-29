@@ -22,9 +22,9 @@ import java.util.Optional;
  *  3. 처음 온 사람 → 소셜 정보(이름 · 이메일)로 바로 가입하고 로그인 (비밀번호 없음, 자동 닉네임 · 기본 설정)
  * 반환값은 JWT 의 subject 로 쓰는 로그인 아이디(이메일, 없으면 휴대폰)
  */
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
-@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
+@Service
+@RequiredArgsConstructor
+@Slf4j
 public class OAuthLoginService {
     // tbl_member.member_name varchar(10)
     private static final int NAME_MAX_LENGTH = 10;
@@ -34,7 +34,7 @@ public class OAuthLoginService {
     private final MemberDefaultsService memberDefaultsService;
 
     /** 소셜 로그인을 진행할 수 없을 때. reason 은 프론트 로그인 화면이 안내 문구를 고르는 데 쓴다 */
-    @Getter /* 해석: 읽기 메서드, 기능: Lombok 이 칸마다 getXxx() 를 만들어 줌 */
+    @Getter
     public static class OAuthLoginException extends RuntimeException {
         private final String reason;
 
@@ -44,7 +44,7 @@ public class OAuthLoginService {
         }
     }
 
-    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
+    @Transactional
     public String login(String providerValue, String providerId, String email, String name, String profileUrl) {
         OAuthProvider provider = OAuthProvider.getOAuthProvider(providerValue);
         if (provider == null || providerId == null || providerId.isBlank()) {

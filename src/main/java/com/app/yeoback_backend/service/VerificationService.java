@@ -21,9 +21,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *  - 규칙은 기존 프론트 테스트 코드와 같다: 영문·숫자 4자리, 5분 유효, 60초 재전송 대기, 5회 시도
  *  - 확인에 성공하면 10분 동안 "인증 완료" 상태가 남고, 회원가입/비밀번호 재설정이 그것을 사용한다.
  */
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
-@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
+@Service
+@RequiredArgsConstructor
+@Slf4j
 public class VerificationService {
     private static final int CODE_LENGTH = 4;
     private static final long CODE_TTL_MS = 5 * 60 * 1000L;
@@ -38,7 +38,7 @@ public class VerificationService {
     private final Map<String, Pending> pending = new ConcurrentHashMap<>();
     private final Map<String, Long> verified = new ConcurrentHashMap<>();
 
-    @Value("${verification.expose-code:false}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
+    @Value("${verification.expose-code:false}")
     private boolean exposeCode;
 
     private static final class Pending {

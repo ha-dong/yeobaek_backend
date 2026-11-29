@@ -13,8 +13,8 @@ import java.security.SecureRandom;
  *    회원 id 를 붙이면 가입 순서와 전체 회원 수가 드러나서 임의 숫자를 쓴다.
  *  - 설정: tbl_member_setting 에 기본값(create.sql default) 행 생성
  */
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Service
+@RequiredArgsConstructor
 public class MemberDefaultsService {
     private static final String NICKNAME_PREFIX = "여백";
     private static final int MAX_TRIES = 10;

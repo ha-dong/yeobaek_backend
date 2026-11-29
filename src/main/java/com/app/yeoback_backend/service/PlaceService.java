@@ -12,9 +12,9 @@ import org.springframework.transaction.annotation.Transactional; // DB 작업을
 
 import java.util.List;
 
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
-@Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
+@Service
+@RequiredArgsConstructor
+@Transactional
 public class PlaceService {
     private final PlaceDAO placeDAO;
 
@@ -40,7 +40,7 @@ public class PlaceService {
         return placeDAO.findByIds(List.of(id)).get(0);
     }
 
-    @Transactional(readOnly = true) /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */ // 읽기만 함
+    @Transactional(readOnly = true) // 읽기만 함
     public List<PlaceDTO> getPlaces(List<Long> ids) {
         if (ids.size() > 200) throw invalid("장소는 한 번에 200곳까지 볼 수 있어요.");
         return ids.isEmpty() ? List.of() : placeDAO.findByIds(ids);

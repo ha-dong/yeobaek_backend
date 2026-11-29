@@ -9,10 +9,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.HashMap;
 import java.util.Map;
 
-@Builder(access = AccessLevel.PRIVATE) /* 해석: 빌더, 기능: Lombok 이 X.builder().칸(값).build() 방식으로 만드는 도구를 만들어 줌 */
-@Getter /* 해석: 읽기 메서드, 기능: Lombok 이 칸마다 getXxx() 를 만들어 줌 */
-@ToString /* 해석: 글자로 바꾸기, 기능: Lombok 이 toString() 을 만들어 줌 (로그에 찍히는 모양) */
-@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
+@Builder(access = AccessLevel.PRIVATE)
+@Getter
+@ToString
+@Slf4j
 public class OAuth2Attribute {
     private Map<String, Object> attributes;
     private String userNameAttributeName;

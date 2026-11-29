@@ -21,9 +21,9 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
-@Configuration /* 해석: 설정 클래스, 기능: Bean 으로 등록되고, 안의 @Bean 메서드로 다른 Bean 을 만듦 */
-@EnableWebSecurity /* 해석: 웹 보안 켜기, 기능: Spring Security 의 로그인·권한 검사 설정을 켬 */
-@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Configuration
+@EnableWebSecurity
+@RequiredArgsConstructor
 public class SecurityConfig {
     private final AuthenticationHandler authenticationHandler;
     private final AuthorizationHandler authorizationHandler;
@@ -33,7 +33,7 @@ public class SecurityConfig {
     private final OAuth2FailureHandler oAuth2FailureHandler;
 
 
-    @Bean /* 해석: 빈(직원) 등록, 기능: 이 메서드가 돌려준 객체를 Spring Bean 으로 등록 */
+    @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
 //                주로 REST API 서버에서는 세션 없이 JWT를 쓰기 때문에 CSRF가 필요 없어서 비활성화 설정
@@ -87,12 +87,12 @@ public class SecurityConfig {
     }
 
 
-    @Bean /* 해석: 빈(직원) 등록, 기능: 이 메서드가 돌려준 객체를 Spring Bean 으로 등록 */
+    @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    @Bean /* 해석: 빈(직원) 등록, 기능: 이 메서드가 돌려준 객체를 Spring Bean 으로 등록 */
+    @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration configuration) throws Exception {
         return configuration.getAuthenticationManager();
     }

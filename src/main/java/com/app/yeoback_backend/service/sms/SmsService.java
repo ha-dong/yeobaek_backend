@@ -15,22 +15,22 @@ import org.springframework.stereotype.Service;
  *  - message.sender-number                    : SOLAPI 에 등록된 발신번호 (등록된 번호만 발송 가능)
  *  - 코드 생성·비교는 VerificationService 가 하고, 여기서는 발송만 한다.
  */
-@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
-@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
+@Service
+@Slf4j
 public class SmsService {
 
-    @Value("${message.api-key:}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
+    @Value("${message.api-key:}")
     private String apiKey;
 
-    @Value("${message.api-secret-key:}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
+    @Value("${message.api-secret-key:}")
     private String apiSecretKey;
 
-    @Value("${message.sender-number:}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
+    @Value("${message.sender-number:}")
     private String senderNumber;
 
     private DefaultMessageService messageService;
 
-    @PostConstruct /* 해석: 생성 직후, 기능: Bean 이 만들어지고 주입이 끝난 직후 한 번 실행 */
+    @PostConstruct
     private void init() {
         // 애플리케이션 시작 시 SolAPI 클라이언트를 한 번만 준비한다. (키가 없으면 발송 시 실패 처리)
         if (apiKey.isBlank() || apiSecretKey.isBlank()) {
