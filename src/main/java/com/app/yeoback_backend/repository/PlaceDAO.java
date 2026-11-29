@@ -1,28 +1,26 @@
-// [지도] //추가 카카오api 넣어야함
-// 서비스 대신 DB 심부름을 하는 곳
 package com.app.yeoback_backend.repository;
 
-import com.app.yeoback_backend.dto.map.PlaceDTO;
+import com.app.yeoback_backend.dto.PlaceDTO;
 import com.app.yeoback_backend.mapper.PlaceMapper;
-import lombok.RequiredArgsConstructor;            // final 필드를 채우는 생성자 자동 생성
-import org.springframework.stereotype.Repository; // "DB 담당" 이라고 Spring 에 등록
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
 
-import java.util.List;
+import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
 public class PlaceDAO {
     private final PlaceMapper placeMapper;
-
-    public Long saveIfAbsent(PlaceDTO placeDTO) {
-        return placeMapper.insertIfAbsent(placeDTO);
+    // 장소 추가
+    public void save(PlaceDTO placeDTO) {
+        placeMapper.insert(placeDTO);
     }
-
-    public Long findId(String provider, String providerPlaceId) {
-        return placeMapper.selectIdByProviderPlaceId(provider, providerPlaceId);
+    // 장소 한 건 조회
+    public Optional<PlaceDTO> findById(Long id) {
+        return placeMapper.selectById(id);
     }
-
-    public List<PlaceDTO> findByIds(List<Long> ids) {
-        return placeMapper.selectByIds(ids);
+    // 외부 장소 id(구글 / 카카오)로 이미 저장된 장소 조회
+    public Optional<PlaceDTO> findByExternalId(String googlePlaceId, String kakaoPlaceId) {
+        return placeMapper.selectByExternalId(googlePlaceId, kakaoPlaceId);
     }
 }

@@ -5,6 +5,7 @@ create type status as enum ('ACTIVE', 'SUSPENDED', 'WITHDRAWN'); -- 회원 상�
 create type member_role as enum ('admin', 'member'); -- 회원 권한 (관리자, 일반 회원)
 create type oauth_provider as enum ('kakao', 'naver', 'google');
 create type rel_status as enum ('pending', 'done'); -- 친구 관계 상태 (대기 중, 완료)
+create type visibility as enum ('private', 'friends', 'public'); -- 공개 범위 (비공개, 친구만, 공개)
 create type companion_relation as enum ('pending', 'done', 'reject'); -- 동행 관계 상태 (대기 중, 완료, 거절)
 create type together_purpose as enum ('meal', 'spot'); -- 모임 목적 (식사, 장소/관광)
 create type together_area as enum ('near', 'other'); -- 모임 지역 구분 (근처, 기타)
@@ -40,6 +41,7 @@ create table tbl_member (
 create table tbl_place (
                            id bigint generated always as identity primary key,
                            google_place_id varchar(255) unique,
+                           kakao_place_id varchar(255) unique,
                            place_name varchar(255) not null,
                            place_address varchar(255) not null,
                            place_lat decimal not null,
@@ -113,8 +115,8 @@ create table tbl_auth (
 create table tbl_member_setting (
                                     id bigint not null primary key,
                                     thema_color varchar(30) default 'sky',      -- 팔레트 id(sky·aqua·blossom·lavender·mint) 또는 직접 고른 #rrggbb
-                                    alias_public boolean default true,
-                                    phone_public boolean default false,
+                                    name_visibility visibility default 'private',   -- 실명 공개 범위 (회원 프로필에서 실명을 보여 줄 대상)
+                                    phone_visibility visibility default 'private',  -- 연락처 공개 범위
                                     note_auto_save boolean default true,
                                     created_datetime timestamp default now(),
                                     updated_datetime timestamp default now(),
@@ -149,29 +151,34 @@ create table tbl_member_vibe (
 -- 친구 신청 목록
 create table tbl_member_rel (
                                 id bigint generated always as identity primary key,
-                                rel_requester_id bigint not null,
-                                rel_receiver_id bigint not null,
-                                rel_status rel_status not null default 'pending',
+                                rel_requester_id bigint not null,                  -- 친구 신청한 회원
+                                rel_receiver_id bigint not null,                   -- 친구 신청 받은 회원
+                                rel_status rel_status not null default 'pending',  -- pending: 신청 중, done: 친구
                                 created_datetime timestamp default now(),
+                                updated_datetime timestamp default now(),          -- 수락한 시각
                                 constraint fk_rel_requester foreign key (rel_requester_id)
-                                    references tbl_member(id),
+                                    references tbl_member(id) on delete cascade,
                                 constraint fk_rel_receiver foreign key (rel_receiver_id)
-                                    references tbl_member(id)
+                                    references tbl_member(id) on delete cascade,
+                                constraint ck_rel_not_self check (rel_requester_id <> rel_receiver_id)
 );
+-- 두 회원 사이의 관계는 방향과 상관없이 하나만 (A→B 가 있으면 B→A 도 만들 수 없음, 동시 신청 대비)
+create unique index uq_member_rel_pair
+    on tbl_member_rel (least(rel_requester_id, rel_receiver_id), greatest(rel_requester_id, rel_receiver_id));
 
 
 --------------------------------------------------
 -- 4. 모임 및 커뮤니티 테이블
 --------------------------------------------------
+
 -- 모임 게시글 (tbl_place 참조)
 create table tbl_get_together (
                                   id bigint generated always as identity primary key,
-                                  place_id bigint,                                      -- not null 제거 (지도 연결 전에는 장소 번호가 없음)
-                                  place_name varchar(255),
+                                  place_id bigint not null,
                                   together_title varchar(255) not null,
                                   together_content text not null,
-                                  together_purpose together_purpose default 'spot',     -- (장소/관광: spot, 식사: meal)
-                                  together_area together_area default 'near',           -- (근처: near, 기타: other)
+                                  together_purpose together_purpose default 'spot',     -- (장소/관광: SPOT, 식사: MEAL)
+                                  together_area together_area default 'near',           -- (근처: NEAR, 기타: OTHER)
                                   together_max_member int not null,
                                   together_start_date timestamp not null,
                                   together_end_date timestamp not null,
@@ -396,21 +403,34 @@ create table tbl_file_note (
 
 -- 여행 취향
 insert into tbl_preference (preference_name) values
-    ('힐링'), ('풍경'), ('식도락'), ('디저트'), ('물멍'), ('로컬'), ('카페'), ('쇼핑'), ('휴양'), ('캠핑'), ('축제'), ('가성비'),
-    ('어드벤처'), ('팝업'), ('공연'), ('호캉스'), ('자연'), ('사진'), ('기념품'), ('숙소'), ('가족'), ('커플'), ('친구'), ('나홀로');
+                                                 ('힐링'), ('풍경'), ('식도락'), ('디저트'), ('물멍'), ('로컬'), ('카페'), ('쇼핑'), ('휴양'), ('캠핑'), ('축제'), ('가성비'),
+                                                 ('어드벤처'), ('팝업'), ('공연'), ('호캉스'), ('자연'), ('사진'), ('기념품'), ('숙소'), ('가족'), ('커플'), ('친구'), ('나홀로');
 
 -- 여행 키워드
 insert into tbl_vibe (vibe_name) values
-    ('평온한'), ('계획적인'), ('평화로운'), ('활발한'), ('여유로운'), ('재밌는'), ('무계획의'), ('회복되는'), ('조용한'),
-    ('나즈막한'), ('체계적인'), ('가벼운'), ('로컬적인'), ('활기찬'), ('체험하는');
+                                     ('평온한'), ('계획적인'), ('평화로운'), ('활발한'), ('여유로운'), ('재밌는'), ('무계획의'), ('회복되는'), ('조용한'),
+                                     ('나즈막한'), ('체계적인'), ('가벼운'), ('로컬적인'), ('활기찬'), ('체험하는');
 
--- 국내는 카카오, 해외는 구글로 한다고 되어 있어서 회사 구분으로 나눠 놓았습니다.
--- google_place_id 를 place_provider + provider_place_id 로 바꾸고, 두 칸의 조합을 unique 로.
-alter table tbl_place rename column google_place_id to provider_place_id;
-alter table tbl_place add column place_provider varchar(20);
-update tbl_place set place_provider = 'google';
-alter table tbl_place alter column place_provider set not null;
-alter table tbl_place drop constraint if exists tbl_place_google_place_id_key;
-alter table tbl_place add constraint chk_place_provider check (place_provider in ('kakao', 'google'));
-alter table tbl_place add constraint uq_place_provider unique (place_provider, provider_place_id);
-
+-- 여행 목적지 기본 데이터 (id 순서가 프론트 src/utils/destination.ts의 임시 매핑과 같아야 해서, 순서를 고정해서 넣는다)
+-- 나라: 1 대한민국, 2 일본, 3 베트남
+insert into tbl_destination (destination_name, destination_type) values
+                                                                     ('대한민국','country'),('일본','country'),('베트남','country');
+-- 도시: 4 서울, 5 부산, 6 제주, 7 도쿄, 8 오사카, 9 다낭 (상위 나라는 이름으로 찾아서 parent_id에 넣는다)
+insert into tbl_destination (destination_parent_id, destination_name, destination_type)
+select p.id, c.city_name, 'city'::destination_type
+from (values ('대한민국', '서울', 1), ('대한민국', '부산', 2), ('대한민국', '제주', 3),
+             ('일본', '도쿄', 4), ('일본', '오사카', 5),
+             ('베트남', '다낭', 6)) as c(country_name, city_name, ord)
+         join tbl_destination p on p.destination_name = c.country_name and p.destination_type = 'country'
+order by c.ord;
+-- 나라(출발지용 포함): 10 대만, 11 태국, 12 프랑스, 13 미국, 14 중국, 15 기타(출발지 선택용 임시 항목)
+insert into tbl_destination (destination_name, destination_type) values
+                                                                     ('대만','country'),('태국','country'),('프랑스','country'),
+                                                                     ('미국','country'),('중국','country'),('기타','country');
+-- 도시: 16 강릉, 17 경주, 18 여수, 19 후쿠오카, 20 타이베이, 21 방콕, 22 파리
+insert into tbl_destination (destination_parent_id, destination_name, destination_type)
+select p.id, c.city_name, 'city'::destination_type
+from (values ('대한민국', '강릉', 1), ('대한민국', '경주', 2), ('대한민국', '여수', 3),
+             ('일본', '후쿠오카', 4), ('대만', '타이베이', 5), ('태국', '방콕', 6), ('프랑스', '파리', 7)) as c(country_name, city_name, ord)
+         join tbl_destination p on p.destination_name = c.country_name and p.destination_type = 'country'
+order by c.ord;

@@ -3,7 +3,7 @@
 <mapper namespace="com.app.yeoback_backend.mapper.MemberMapper">
 
     <!-- 회원가입 -->
-    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
         insert into tbl_member (member_email,
                                 member_phone,
                                 member_password,
@@ -66,18 +66,9 @@
         select count(*) from tbl_member where member_alias = #{alias}
     </select>
 
-    <!-- 프로필 수정: 닉네임 · 소개 -->
-    <update id="updateProfile">
-        update tbl_member
-        set member_alias = #{alias},
-            member_bio = #{bio},
-            updated_datetime = now()
-        where id = #{id}
-    </update>
-
     <update id="delete">
         update tbl_member
-        set member_status = 'WITHDRAWN'
+        set member_status = 'withdrawn'
         where id = #{id}
     </update>
 </mapper>

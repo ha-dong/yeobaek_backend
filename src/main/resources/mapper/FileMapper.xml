@@ -35,17 +35,4 @@
     <delete id="deleteMemberFile">
         delete from tbl_file_member where id = #{fileId}
     </delete>
-
-    <insert id="insertTogetherFile"> <!-- "이 사진(tbl_file.id)은 이 모임 것" 연결 → 프로필 사진의 insertMemberFile 과 같은 방식 -->
-        insert into tbl_file_together (id, together_id)
-        values (#{fileId}, #{togetherId})
-    </insert>
-
-    <select id="selectTogetherFiles" resultType="FileDTO"> <!-- 모임 사진 목록 (번호 순 = 올린 순, 첫 장이 대표 사진) -->
-        select f.id, f.original_name, f.file_name, f.file_path, f.file_size, f.created_datetime
-        from tbl_file_together ft
-                 join tbl_file f on f.id = ft.id
-        where ft.together_id = #{togetherId}
-        order by f.id
-    </select>
 </mapper>
