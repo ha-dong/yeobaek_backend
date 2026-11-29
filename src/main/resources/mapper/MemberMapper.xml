@@ -66,18 +66,9 @@
         select count(*) from tbl_member where member_alias = #{alias}
     </select>
 
-    <!-- 프로필 수정: 닉네임 · 소개 -->
-    <update id="updateProfile">
-        update tbl_member
-        set member_alias = #{alias},
-            member_bio = #{bio},
-            updated_datetime = now()
-        where id = #{id}
-    </update>
-
     <update id="delete">
         update tbl_member
-        set member_status = 'WITHDRAWN'
+        set member_status = 'withdrawn'
         where id = #{id}
     </update>
 </mapper>
