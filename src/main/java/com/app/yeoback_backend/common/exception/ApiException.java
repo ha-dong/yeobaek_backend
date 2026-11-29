@@ -7,7 +7,7 @@ import org.springframework.http.HttpStatus;
  * 프론트에 상태코드 + reason 으로 알려줄 예외.
  * 응답 형태: { "reason": "duplicate", "message": "이미 가입된 계정이에요." }
  */
-@Getter
+@Getter /* 해석: 읽기 메서드, 기능: Lombok 이 칸마다 getXxx() 를 만들어 줌 */
 public class ApiException extends RuntimeException {
     private final HttpStatus status;
     private final String reason;

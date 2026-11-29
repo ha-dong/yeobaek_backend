@@ -6,7 +6,7 @@ import org.apache.ibatis.annotations.Param;
 
 import java.util.Optional;
 
-@Mapper
+@Mapper /* 해석: MyBatis 매퍼, 기능: 같은 이름 XML 의 SQL 과 연결된 구현을 자동으로 만들어 Bean 등록 */
 public interface MemberMapper {
     // 회원가입
     void insert(MemberDTO memberDTO);
@@ -21,7 +21,7 @@ public interface MemberMapper {
     // 닉네임 사용 수
     int countByAlias(String alias);
     // 프로필 수정 (닉네임 · 소개)
-    void updateProfile(@Param("id") Long id, @Param("alias") String alias, @Param("bio") String bio);
+    void updateProfile(@Param("id") /* 해석: 파라미터 이름, 기능: XML SQL 에서 #{이름} 으로 부를 수 있게 이름을 붙임 */ Long id, @Param("alias") /* 해석: 파라미터 이름, 기능: XML SQL 에서 #{이름} 으로 부를 수 있게 이름을 붙임 */ String alias, @Param("bio") /* 해석: 파라미터 이름, 기능: XML SQL 에서 #{이름} 으로 부를 수 있게 이름을 붙임 */ String bio);
     // 비밀번호 변경
-    void updatePassword(@Param("id") Long id, @Param("memberPassword") String memberPassword);
+    void updatePassword(@Param("id") /* 해석: 파라미터 이름, 기능: XML SQL 에서 #{이름} 으로 부를 수 있게 이름을 붙임 */ Long id, @Param("memberPassword") /* 해석: 파라미터 이름, 기능: XML SQL 에서 #{이름} 으로 부를 수 있게 이름을 붙임 */ String memberPassword);
 }

@@ -30,9 +30,9 @@ import java.util.regex.Pattern;
  *  - 조회: tbl_member(닉네임 · 소개) + tbl_member_setting + 취향 · 키워드 + 프로필 사진
  *  - 설정 행이나 닉네임이 없는 회원(이 기능 이전 가입자)은 조회할 때 기본값으로 채운다
  */
-@Service
-@RequiredArgsConstructor
-@Slf4j
+@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
+@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
 public class ProfileService {
     private static final int ALIAS_MIN = 2;
     private static final int ALIAS_MAX = 12;
@@ -47,7 +47,7 @@ public class ProfileService {
     private final FileStorageService fileStorageService;
     private final MemberDefaultsService memberDefaultsService;
 
-    @Transactional
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
     public ProfileResponseDTO getProfile(Long memberId) {
         MemberDTO member = member(memberId);
 
@@ -80,7 +80,7 @@ public class ProfileService {
     }
 
     /** 프로필 수정 화면: 닉네임 · 소개 */
-    @Transactional
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
     public ProfileResponseDTO updateProfile(Long memberId, ProfileUpdateRequestDTO request) {
         String alias = request.getAlias() == null ? "" : request.getAlias().trim();
         if (alias.length() < ALIAS_MIN || alias.length() > ALIAS_MAX) {
@@ -96,7 +96,7 @@ public class ProfileService {
     }
 
     /** 세부 설정 화면: 보낸 항목만 바꾼다 */
-    @Transactional
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
     public ProfileResponseDTO updateSettings(Long memberId, SettingUpdateRequestDTO request) {
         getProfile(memberId); // 회원 확인 + 설정 행 보정
 
@@ -130,7 +130,7 @@ public class ProfileService {
     }
 
     /** 프로필 사진 올리기: 디스크 저장 → tbl_file · tbl_file_member → 이전 사진 삭제 */
-    @Transactional
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
     public ProfileResponseDTO uploadAvatar(Long memberId, MultipartFile file) {
         member(memberId);
         Optional<FileDTO> previous = fileMapper.selectMemberFile(memberId);
@@ -148,7 +148,7 @@ public class ProfileService {
     }
 
     /** 프로필 사진 지우기 (닉네임 첫 글자로 돌아감) */
-    @Transactional
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
     public ProfileResponseDTO deleteAvatar(Long memberId) {
         member(memberId);
         fileMapper.selectMemberFile(memberId).ifPresent(this::removeMemberFile);

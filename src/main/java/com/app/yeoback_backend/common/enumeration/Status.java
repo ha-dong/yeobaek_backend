@@ -16,10 +16,10 @@ public enum Status {
     private  static final Map<String, Status> STATUS_MAP =
             Arrays.stream(Status.values()).collect(Collectors.toMap(Status::getValue, Function.identity()));;
 
-    @JsonCreator
+    @JsonCreator /* 해석: JSON 생성자, 기능: JSON 값을 받을 때 이 생성자로 객체를 만듦 */
     Status(String value) { this.value = value; }
 
-    @JsonValue
+    @JsonValue /* 해석: JSON 값, 기능: 이 객체를 JSON 으로 보낼 때 이 메서드가 돌려준 값으로 보냄 */
     public String getValue() {
         return value;
     }

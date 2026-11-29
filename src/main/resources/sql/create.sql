@@ -163,15 +163,15 @@ create table tbl_member_rel (
 --------------------------------------------------
 -- 4. 모임 및 커뮤니티 테이블
 --------------------------------------------------
-
 -- 모임 게시글 (tbl_place 참조)
 create table tbl_get_together (
                                   id bigint generated always as identity primary key,
-                                  place_id bigint not null,
+                                  place_id bigint,                                      -- not null 제거 (지도 연결 전에는 장소 번호가 없음)
+                                  place_name varchar(255),
                                   together_title varchar(255) not null,
                                   together_content text not null,
-                                  together_purpose together_purpose default 'spot',     -- (장소/관광: SPOT, 식사: MEAL)
-                                  together_area together_area default 'near',           -- (근처: NEAR, 기타: OTHER)
+                                  together_purpose together_purpose default 'spot',     -- (장소/관광: spot, 식사: meal)
+                                  together_area together_area default 'near',           -- (근처: near, 기타: other)
                                   together_max_member int not null,
                                   together_start_date timestamp not null,
                                   together_end_date timestamp not null,
@@ -403,3 +403,14 @@ insert into tbl_preference (preference_name) values
 insert into tbl_vibe (vibe_name) values
     ('평온한'), ('계획적인'), ('평화로운'), ('활발한'), ('여유로운'), ('재밌는'), ('무계획의'), ('회복되는'), ('조용한'),
     ('나즈막한'), ('체계적인'), ('가벼운'), ('로컬적인'), ('활기찬'), ('체험하는');
+
+-- 국내는 카카오, 해외는 구글로 한다고 되어 있어서 회사 구분으로 나눠 놓았습니다.
+-- google_place_id 를 place_provider + provider_place_id 로 바꾸고, 두 칸의 조합을 unique 로.
+alter table tbl_place rename column google_place_id to provider_place_id;
+alter table tbl_place add column place_provider varchar(20);
+update tbl_place set place_provider = 'google';
+alter table tbl_place alter column place_provider set not null;
+alter table tbl_place drop constraint if exists tbl_place_google_place_id_key;
+alter table tbl_place add constraint chk_place_provider check (place_provider in ('kakao', 'google'));
+alter table tbl_place add constraint uq_place_provider unique (place_provider, provider_place_id);
+

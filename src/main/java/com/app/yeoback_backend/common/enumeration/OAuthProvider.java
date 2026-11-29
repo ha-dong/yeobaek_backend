@@ -16,12 +16,12 @@ public enum OAuthProvider {
     private static final Map<String, OAuthProvider> OAUTH_PROVIDER_MAP =
             Arrays.stream(OAuthProvider.values()).collect(Collectors.toMap(OAuthProvider::getValue, Function.identity()));
 
-    @JsonCreator
+    @JsonCreator /* 해석: JSON 생성자, 기능: JSON 값을 받을 때 이 생성자로 객체를 만듦 */
     OAuthProvider(String value) {
         this.value = value;
     }
 
-    @JsonValue
+    @JsonValue /* 해석: JSON 값, 기능: 이 객체를 JSON 으로 보낼 때 이 메서드가 돌려준 값으로 보냄 */
     public String getValue() {
         return value;
     }

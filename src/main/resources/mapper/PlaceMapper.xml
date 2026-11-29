@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<!-- [지도] //추가 카카오api 넣어야함
+     insertIfAbsent : 새 장소면 저장하고 번호, 이미 있으면 아무것도 안 함 (on conflict do nothing)
+     selectIdByProviderPlaceId : 이미 있던 장소의 번호
+     selectByIds : 번호들로 좌표 조회
+     주의: 아래 mapper 태그는 주석 처리하면 안 돼요. XML 이 통째로 비면 서버가 안 켜져요. -->
+<mapper namespace="com.app.yeoback_backend.mapper.PlaceMapper">
+    <select id="insertIfAbsent" resultType="long" affectData="true" flushCache="true">
+        insert into tbl_place(place_provider, provider_place_id, place_name, place_address, place_lat, place_lng)
+        values (#{provider}, #{providerPlaceId, jdbcType=VARCHAR}, #{name}, #{address}, #{lat}, #{lng})
+        on conflict (place_provider, provider_place_id) do nothing
+        returning id
+    </select>
+
+    <select id="selectIdByProviderPlaceId" resultType="long" flushCache="true">
+        select id
+        from tbl_place
+        where place_provider = #{provider}
+          and provider_place_id = #{providerPlaceId}
+    </select>
+
+    <select id="selectByIds" resultType="com.app.yeoback_backend.dto.map.PlaceDTO">
+        select id,
+        place_provider as provider,
+        provider_place_id,
+        place_name as name,
+        place_address as address,
+        place_lat as lat,
+        place_lng as lng
+        from tbl_place
+        where id in
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </select>
+</mapper>

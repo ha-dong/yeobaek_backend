@@ -21,17 +21,17 @@ import java.security.Key;
 import java.util.Base64;
 import java.util.Date;
 
-@Component
-@RequiredArgsConstructor
-@Slf4j
+@Component /* 해석: 구성 요소(일반 직원), 기능: 이 클래스를 Bean 으로 등록 → 다른 곳에 주입됨 */
+@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
 public class JwtTokenProvider {
     private final UserDetailsService userDetailsService;
-    @Value("${jwt.secret}")
+    @Value("${jwt.secret}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
     private String secretKey;
     // 로그인 유지 시간 (초). application.yaml 의 jwt.* 로 바꾼다
-    @Value("${jwt.access-token-validity-seconds:3600}")
+    @Value("${jwt.access-token-validity-seconds:3600}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
     private long accessTokenValiditySeconds;
-    @Value("${jwt.refresh-token-validity-seconds:1209600}")
+    @Value("${jwt.refresh-token-validity-seconds:1209600}") /* 해석: 설정 값 주입, 기능: application 설정의 ${이름} 값을 넣음 (: 뒤는 기본값) */
     private long refreshTokenValiditySeconds;
     private Key key;
     private final HttpServletResponse response;
@@ -39,7 +39,7 @@ public class JwtTokenProvider {
     private static final String ACCESS_TOKEN_COOKIE = "accessToken";
     private static final String REFRESH_TOKEN_COOKIE = "refreshToken";
 
-    @PostConstruct
+    @PostConstruct /* 해석: 생성 직후, 기능: Bean 이 만들어지고 주입이 끝난 직후 한 번 실행 */
     protected void init(){
         byte[] keyBytes = Base64.getDecoder().decode(secretKey);
         key = Keys.hmacShaKeyFor(keyBytes);

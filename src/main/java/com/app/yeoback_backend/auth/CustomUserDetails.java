@@ -10,8 +10,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.Collection;
 
-@Getter
-@ToString
+@Getter /* 해석: 읽기 메서드, 기능: Lombok 이 칸마다 getXxx() 를 만들어 줌 */
+@ToString /* 해석: 글자로 바꾸기, 기능: Lombok 이 toString() 을 만들어 줌 (로그에 찍히는 모양) */
 public class CustomUserDetails implements UserDetails {
     private Long id;
     private String memberEmail;
@@ -37,18 +37,18 @@ public class CustomUserDetails implements UserDetails {
         this.loginId = loginId;
     }
 
-    @Override
+    @Override /* 해석: 재정의, 기능: 부모·인터페이스 메서드를 다시 쓴다고 컴파일러에 알림 (이름이 틀리면 오류로 알려 줌) */
     public Collection<? extends GrantedAuthority> getAuthorities() {
         // tbl_auth 행이 없는 회원(권한 저장 로직 추가 전 가입)은 일반 회원으로 본다
         return (memberRole == null ? MemberRole.MEMBER : memberRole).getAuthorities();
     }
 
-    @Override
+    @Override /* 해석: 재정의, 기능: 부모·인터페이스 메서드를 다시 쓴다고 컴파일러에 알림 (이름이 틀리면 오류로 알려 줌) */
     public String getPassword() {
         return memberPassword;
     }
 
-    @Override
+    @Override /* 해석: 재정의, 기능: 부모·인터페이스 메서드를 다시 쓴다고 컴파일러에 알림 (이름이 틀리면 오류로 알려 줌) */
     public String getUsername() {
         return loginId;
     }

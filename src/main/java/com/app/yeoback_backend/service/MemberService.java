@@ -16,9 +16,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-@Service
-@RequiredArgsConstructor
-@Slf4j
+@Service /* 해석: 서비스(업무 직원), 기능: 이 클래스를 업무 담당 Bean 으로 등록 → 다른 곳에 주입됨 */
+@RequiredArgsConstructor /* 해석: 필수 칸 생성자, 기능: Lombok 이 final 칸을 받는 생성자를 만들어 줌 → Spring 이 Bean 을 주입 */
+@Slf4j /* 해석: 로그 도구, 기능: Lombok 이 log 변수를 만들어 log.info(...) 를 쓸 수 있게 함 */
 public class MemberService {
     private final MemberDAO memberDAO;
     private final PasswordEncoder passwordEncoder;
@@ -33,8 +33,8 @@ public class MemberService {
      *  4. tbl_member insert → 생성된 id 로 tbl_auth(member_role = member) insert
      *  5. 성공하면 인증 완료 상태 소모
      */
-    @Transactional
-    @LogStatus
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
+    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
     public void join(MemberDTO memberDTO) {
         boolean byEmail = memberDTO.getMemberEmail() != null && !memberDTO.getMemberEmail().isBlank();
         ContactMethod method = byEmail ? ContactMethod.EMAIL : ContactMethod.PHONE;
@@ -68,8 +68,8 @@ public class MemberService {
     }
 
     //  프로필 수정 텍스트 저장
-    @Transactional
-    @LogStatus
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
+    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
     public void update(MemberDTO memberDTO) {
         // 이름(닉네임), 자기소개, 생년월일만 갱신한다.
         // 이미지 교체 흐름은 컨트롤러에서 upload/save/delete 순서로 직접 조합한다.
@@ -77,7 +77,7 @@ public class MemberService {
     }
 
     //    회원정보 조회
-    @LogStatusWithReturn
+    @LogStatusWithReturn /* 해석: 반환값 로그(팀이 만든 이름표), 기능: LogAspect 가 끝난 뒤 돌려준 값까지 로그에 남김 */
     public MemberDTO getMember(String loginId){
         return memberDAO.findMemberByLoginId(loginId).orElseThrow(MemberNotFoundException::new);
     }
@@ -93,8 +93,8 @@ public class MemberService {
     }
 
     //    비밀번호 변경 (인증코드 확인 후)
-    @Transactional
-    @LogStatus
+    @Transactional /* 해석: 트랜잭션(한 묶음), 기능: 안의 DB 작업을 한 묶음으로 — RuntimeException 이 나면 전부 되돌림 */
+    @LogStatus /* 해석: 로그 상태(팀이 만든 이름표), 기능: LogAspect 가 실행 전 ▶ · 후 ◀ 를 서버 로그에 남김 */
     public void changePassword(String loginId, String rawPassword) {
         MemberDTO member = getMember(loginId);
         if (passwordEncoder.matches(rawPassword, member.getMemberPassword())) {
