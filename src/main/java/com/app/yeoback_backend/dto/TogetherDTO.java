@@ -23,6 +23,7 @@ public class TogetherDTO implements Serializable {
     private String togetherPurpose; // (식당) /(관광지)
     private String togetherArea; // (가까운 곳) / (먼 곳)
     private Integer togetherMaxMember;// 모임 최대 인원
+    private String togetherTastes; // //추가 모임 여행 취향 (쉼표로 이음, 예: "힐링,디저트,여유로운" · 최대 5개 · 안 골랐으면 null)
     private LocalDateTime togetherStartDate;// 모임 시작하는 날짜
     private LocalDateTime togetherEndDate;// 모임 마무리 되는 시간
     private String togetherStatus; // (모집 중) / (마감) / (완료)

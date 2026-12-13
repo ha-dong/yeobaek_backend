@@ -238,6 +238,7 @@ public class TogetherService {
         if (max == null || max < 2 || max > 6) { // 규칙 4: 모임장 포함 2명(단둘이)부터 6명까지
             throw invalid("최대 인원은 2명부터 6명까지예요.");
         }
+        togetherDTO.setTogetherTastes(checkTastes(togetherDTO.getTogetherTastes())); // //추가 모임 취향: 정해진 것만 · 최대 5개 · 겹친 것 정리
         // DB 가 빈칸을 거절하는 칸은 여기서 먼저 확인 (창구 직원이 서류 빈칸을 먼저 봐 주는 것)
         if (isEmpty(togetherDTO.getTogetherTitle()) || isEmpty(togetherDTO.getTogetherContent())) {
             throw invalid("제목과 내용을 입력해 주세요.");
@@ -271,5 +272,25 @@ public class TogetherService {
     // 400 오류를 만드는 도장 (같은 코드를 여러 번 쓰지 않게)
     private ApiException invalid(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, "invalid", message);
+    }
+
+    // //추가 모임 여행 취향: 화면(GatheringCreate.tsx TASTES)과 같은 목록만 받음
+    private static final List<String> TASTES = List.of(
+            "힐링", "풍경", "자연", "디저트", "먹거리", "여유로운", "조용한",
+            "활동", "쇼핑", "캠핑", "축제", "로컬", "활기찬", "계획적인");
+    private static final int MAX_TASTES = 5; // 최대 5개 (화면 "모임의 여행 취향 (0/5)")
+
+    // //추가 "힐링, 디저트,힐링" → "힐링,디저트" (앞뒤 빈칸 · 겹친 것 정리). 안 골랐으면 null
+    private String checkTastes(String raw) {
+        if (isEmpty(raw)) return null;
+        List<String> picked = new ArrayList<>();
+        for (String one : raw.split(",")) {
+            String t = one.trim();
+            if (t.isEmpty() || picked.contains(t)) continue; // 빈칸 · 이미 넣은 취향은 건너뜀
+            if (!TASTES.contains(t)) throw invalid("고를 수 없는 취향이 있어요: " + t);
+            picked.add(t);
+        }
+        if (picked.size() > MAX_TASTES) throw invalid("모임의 여행 취향은 " + MAX_TASTES + "개까지 고를 수 있어요.");
+        return picked.isEmpty() ? null : String.join(",", picked);
     }
 }
