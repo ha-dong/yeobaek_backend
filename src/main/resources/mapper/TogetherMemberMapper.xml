@@ -31,7 +31,9 @@
     <select id="selectAllByTogetherId" resultType="com.app.yeoback_backend.dto.TogetherMemberDTO">
         select tm.id, tm.together_id, tm.member_id, tm.together_role,
         tm.together_guest_member, tm.created_datetime,
-        coalesce(m.member_alias, '여행자') as member_alias
+        coalesce(m.member_alias, '여행자') as member_alias,
+        <!-- //추가 프로필 사진: 친구 목록(MemberRelMapper)과 같이 가장 최근 사진, 없으면 null -->
+        (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = m.id) as avatar_url
         from tbl_together_member tm
         join tbl_member m on m.id = tm.member_id
         where tm.together_id = #{togetherId}

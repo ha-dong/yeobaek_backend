@@ -51,6 +51,8 @@ create table tbl_place (
 );
 create index idx_place_lat_lng on tbl_place (place_lat, place_lng); -- 지도 영역 안 모임 찾기 (인연 화면)
 
+
+
 -- 이미지 파일
 create table tbl_file (
                           id bigint generated always as identity primary key,
@@ -425,3 +427,6 @@ insert into tbl_destination (destination_name, destination_code, destination_typ
 insert into tbl_destination (destination_name, destination_code, destination_type) values
     ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
     ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
+
+CREATE ROLE yeobaek LOGIN PASSWORD '1234';
+CREATE DATABASE yeobaek OWNER yeobaek;
