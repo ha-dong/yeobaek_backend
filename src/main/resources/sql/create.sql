@@ -427,6 +427,3 @@ insert into tbl_destination (destination_name, destination_code, destination_typ
 insert into tbl_destination (destination_name, destination_code, destination_type) values
     ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
     ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
-
-CREATE ROLE yeobaek LOGIN PASSWORD '1234';
-CREATE DATABASE yeobaek OWNER yeobaek;
