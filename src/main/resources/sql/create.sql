@@ -183,6 +183,7 @@ create table tbl_get_together (
                                   together_purpose together_purpose default 'spot',     -- (장소/관광: SPOT, 식사: MEAL)
                                   together_area together_area default 'near',           -- (근처: NEAR, 기타: OTHER)
                                   together_max_member int not null,
+                                  together_tastes varchar(255),                         -- //추가 모임 여행 취향 (쉼표로 이음, 최대 5개, 예: '힐링,디저트')
                                   together_start_date timestamp not null,
                                   together_end_date timestamp not null,
                                   together_status together_status default 'open',
@@ -427,3 +428,4 @@ insert into tbl_destination (destination_name, destination_code, destination_typ
 insert into tbl_destination (destination_name, destination_code, destination_type) values
     ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
     ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
+alter table tbl_get_together add column if not exists together_tastes varchar(255);
