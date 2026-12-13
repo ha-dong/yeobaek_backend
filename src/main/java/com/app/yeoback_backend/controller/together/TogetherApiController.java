@@ -43,6 +43,21 @@ public class TogetherApiController {
         return ResponseEntity.ok(togetherService.getList(userDetails.getId()));
     }
 
+    // 지도 화면: 보이는 영역 안의 모임 GET /api/together/map?swLat=&swLng=&neLat=&neLng=
+    //   장소를 고른 모임만, 끝난 모임 제외, 좌표(placeLat · placeLng) 포함
+    @GetMapping("/map")
+    public ResponseEntity<List<TogetherDTO>> inBounds(@RequestParam double swLat, @RequestParam double swLng,
+                                                      @RequestParam double neLat, @RequestParam double neLng,
+                                                      @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(togetherService.getInBounds(userDetails.getId(), swLat, swLng, neLat, neLng));
+    }
+
+    // 장소를 지도에서 고르지 않은 모임 GET /api/together/no-place (인연 화면 목록의 '장소 미정' 묶음)
+    @GetMapping("/no-place")
+    public ResponseEntity<List<TogetherDTO>> withoutPlace(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(togetherService.getWithoutPlace(userDetails.getId()));
+    }
+
     // 모임 한 개 + 참여자: GET /api/together/3 (모임을 만든 뒤 열리는 상세 화면)
     //   @PathVariable: 주소의 {togetherId} 자리 숫자를 꺼냄. \\d+ = 숫자만 받겠다는 뜻
     @GetMapping("/{togetherId:\\d+}")

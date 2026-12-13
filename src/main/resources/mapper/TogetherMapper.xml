@@ -69,6 +69,55 @@
         order by id desc <!-- 최근에 만든 모임부터 -->
     </select>
 
+    <!-- 지도 화면 목록 공통 칸 (g = tbl_get_together, p = tbl_place) -->
+    <sql id="mapColumns">
+        g.id,
+        g.place_id, g.place_name, g.together_title,
+        g.together_content, g.together_purpose,
+        g.together_area, g.together_max_member,
+        g.together_start_date, g.together_end_date,
+        g.together_status, g.created_datetime,
+        g.updated_datetime,
+        (select count(*) from tbl_together_member tm
+          where tm.together_id = g.id) as member_count,
+        (select tm.member_id from tbl_together_member tm
+          where tm.together_id = g.id
+            and tm.together_role = 'host'
+          limit 1) as member_id,
+        (select ft.id from tbl_file_together ft
+          where ft.together_id = g.id
+          order by ft.id
+          limit 1) as cover_file_id,
+        exists(select 1 from tbl_together_member tm
+                where tm.together_id = g.id
+                  and tm.member_id = #{viewerId}) as joined
+    </sql>
+
+    <!-- 지도에 보이는 영역 안의 모임: 장소를 고른 모임만, 끝난 모임 · 끝 시간이 지난 모임 제외, 가까운 시작 시간부터 -->
+    <select id="selectInBounds" resultType="com.app.yeoback_backend.dto.TogetherDTO">
+        select <include refid="mapColumns"/>,
+               p.place_lat, p.place_lng, p.place_address
+        from tbl_get_together g
+        join tbl_place p on p.id = g.place_id
+        where p.place_lat between #{swLat} and #{neLat}
+          and p.place_lng between #{swLng} and #{neLng}
+          and g.together_status &lt;&gt; 'ended'
+          and g.together_end_date &gt;= now()
+        order by g.together_start_date, g.id
+        limit #{limit}
+    </select>
+
+    <!-- 장소를 지도에서 고르지 않은 모임 (끝난 모임 · 끝 시간이 지난 모임 제외) -->
+    <select id="selectWithoutPlace" resultType="com.app.yeoback_backend.dto.TogetherDTO">
+        select <include refid="mapColumns"/>
+        from tbl_get_together g
+        where g.place_id is null
+          and g.together_status &lt;&gt; 'ended'
+          and g.together_end_date &gt;= now()
+        order by g.together_start_date, g.id
+        limit #{limit}
+    </select>
+
     <!--모임의 모임장 회원 번호 -->
     <select id="selectHostId" resultType="long">
         select member_id

@@ -1,23 +1,32 @@
 package com.app.yeoback_backend.service;
 
+import com.app.yeoback_backend.common.enumeration.CompanionStatus;
+import com.app.yeoback_backend.common.enumeration.DestinationType;
+import com.app.yeoback_backend.common.enumeration.TripCategory;
 import com.app.yeoback_backend.common.enumeration.TripStatus;
+import com.app.yeoback_backend.common.exception.ApiException;
+import com.app.yeoback_backend.dto.DestinationDTO;
 import com.app.yeoback_backend.dto.PlaceDTO;
 import com.app.yeoback_backend.dto.ScheduleDTO;
 import com.app.yeoback_backend.dto.TripCompanionDTO;
 import com.app.yeoback_backend.dto.TripDTO;
 import com.app.yeoback_backend.dto.TripDayDTO;
+import com.app.yeoback_backend.repository.DestinationDAO;
 import com.app.yeoback_backend.repository.PlaceDAO;
 import com.app.yeoback_backend.repository.ScheduleDAO;
 import com.app.yeoback_backend.repository.TripCompanionDAO;
 import com.app.yeoback_backend.repository.TripDAO;
 import com.app.yeoback_backend.repository.TripDayDAO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -28,12 +37,15 @@ public class TripService {
     private final TripDayDAO tripDayDAO;
     private final ScheduleDAO scheduleDAO;
     private final PlaceDAO placeDAO;
+    private final DestinationDAO destinationDAO;
 
     // ===================== 여행 =====================
 
     // 여행 만들기 (여행 → 동행 → 일차 → 일정 순서로 저장)
     public TripDTO createTrip(TripDTO tripDTO, Long memberId) {
         tripDTO.setMemberId(memberId);
+        // 국내 = 국내 도시, 해외 = 나라, 출발지 = 나라 / 제목이 없으면 '일본 여행' 처럼 채운다
+        checkTrip(tripDTO);
         // 상태를 안 보내면 '작성 중'으로 시작
         if (tripDTO.getTripStatus() == null) {
             tripDTO.setTripStatus(TripStatus.WRITE);
@@ -87,14 +99,66 @@ public class TripService {
         return tripDAO.findAllByMemberId(memberId);
     }
 
-    // 여행 수정 (여행 정보 + 동행은 지우고 다시 저장)
+    // 여행 수정 (여행 정보 + 동행은 지우고 다시 저장 + 기간이 바뀌면 일차를 맞춘다)
+    //  일정은 일정 API(schedule/add · update · delete)로 따로 저장한다 (자동 저장)
     public void updateTrip(TripDTO tripDTO, Long memberId) {
-        findMyTrip(tripDTO.getId(), memberId);
+        TripDTO before = findMyTrip(tripDTO.getId(), memberId);
         tripDTO.setMemberId(memberId);
+        checkTrip(tripDTO);
+        if (tripDTO.getTripStatus() == null) {
+            tripDTO.setTripStatus(before.getTripStatus());
+        }
         tripDAO.update(tripDTO);
 
         tripCompanionDAO.deleteAllByTripId(tripDTO.getId());
         saveCompanions(tripDTO.getId(), tripDTO.getCompanions());
+
+        syncDays(tripDTO.getId(), tripDTO.getTripStartDate(), tripDTO.getTripEndDate());
+    }
+
+    // 여행 기간에 맞춰 일차 맞추기: 기간 밖 일차는 일정과 함께 지우고, 새로 생긴 날짜는 일차를 만든다
+    private void syncDays(Long tripId, LocalDate startDate, LocalDate endDate) {
+        Set<LocalDate> existing = new HashSet<>();
+        for (TripDayDTO day : tripDayDAO.findAllByTripId(tripId)) {
+            LocalDate date = day.getTripDay();
+            if (date.isBefore(startDate) || date.isAfter(endDate)) {
+                scheduleDAO.deleteAllByTripDayId(day.getId());
+                tripDayDAO.delete(day.getId());
+            } else {
+                existing.add(date);
+            }
+        }
+        for (TripDayDTO day : makeDays(startDate, endDate)) {
+            if (existing.contains(day.getTripDay())) continue;
+            day.setTripId(tripId);
+            tripDayDAO.save(day);
+        }
+    }
+
+    // 여행 값 확인 (만들기 · 수정 공통)
+    private void checkTrip(TripDTO tripDTO) {
+        if (tripDTO.getTripCategory() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "국내 · 해외를 골라 주세요.");
+        }
+        if (tripDTO.getTripStartDate() == null || tripDTO.getTripEndDate() == null
+                || tripDTO.getTripEndDate().isBefore(tripDTO.getTripStartDate())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "여행 날짜를 확인해 주세요.");
+        }
+        DestinationDTO destination = tripDTO.getDestinationId() == null ? null
+                : destinationDAO.findById(tripDTO.getDestinationId()).orElse(null);
+        boolean domestic = tripDTO.getTripCategory() == TripCategory.DOMESTIC;
+        if (destination == null || (domestic ? !destination.isDomesticCity() : !destination.isOverseasCountry())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid",
+                    domestic ? "국내 여행은 도시를 골라 주세요." : "해외 여행은 나라를 골라 주세요.");
+        }
+        DestinationDTO departure = tripDTO.getDepartureId() == null ? null
+                : destinationDAO.findById(tripDTO.getDepartureId()).orElse(null);
+        if (departure == null || departure.getDestinationType() != DestinationType.COUNTRY) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "출발 나라를 골라 주세요.");
+        }
+        if (tripDTO.getTripTitle() == null || tripDTO.getTripTitle().isBlank()) {
+            tripDTO.setTripTitle(destination.getDestinationName() + " 여행");
+        }
     }
 
     // 여행 삭제 (저장의 반대 순서: 일정 → 일차 → 동행 → 여행)
@@ -139,6 +203,8 @@ public class TripService {
         ScheduleDTO schedule = scheduleDAO.findById(scheduleDTO.getId())
                 .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
         checkMyDay(schedule.getTripDayId(), memberId);
+        // 장소를 새로 골랐으면 찾거나 저장해서 연결 (장소를 지웠으면 placeId 가 null 로 온다)
+        savePlace(scheduleDTO);
         scheduleDAO.update(scheduleDTO);
     }
 
@@ -200,6 +266,21 @@ public class TripService {
     private void saveCompanions(Long tripId, List<TripCompanionDTO> companions) {
         for (TripCompanionDTO companion : nullToEmpty(companions)) {
             companion.setTripId(tripId);
+            // 관계 드롭다운의 '선택 안 함' · 빈 값은 저장하지 않는다
+            String relation = companion.getCompanionRelation();
+            if (relation == null || relation.isBlank() || "선택 안 함".equals(relation.trim())) {
+                companion.setCompanionRelation(null);
+            }
+            if (companion.getMemberId() != null) {
+                // 회원 동행: 처음엔 초대 대기 (수락 · 거절은 초대 기능에서 바꾼다)
+                if (companion.getCompanionStatus() == null) companion.setCompanionStatus(CompanionStatus.PENDING);
+            } else {
+                // 비회원 동행: 초대 상태 없음, 이름은 필수
+                companion.setCompanionStatus(null);
+                if (companion.getCompanionName() == null || companion.getCompanionName().isBlank()) {
+                    throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "함께 가는 사람의 이름을 입력해 주세요.");
+                }
+            }
             tripCompanionDAO.save(companion);
         }
     }

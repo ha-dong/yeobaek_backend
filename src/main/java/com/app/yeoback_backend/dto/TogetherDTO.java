@@ -33,6 +33,10 @@ public class TogetherDTO implements Serializable {
     private Long coverFileId;    //대표 사진 번호 상세 맨 위 사진
     private Boolean joined;      //보는 사람이 참여 중인지
     private List<Long> photoIds; //사진 번호 전부 상세 사진 줄
+    // 지도 화면용 (tbl_place 와 join 해서 채움, 장소를 고르지 않은 모임은 null)
+    private Double placeLat;     // 위도
+    private Double placeLng;     // 경도
+    private String placeAddress; // 주소
 
     public TogetherVO toTogetherVO() {
         return TogetherVO.builder()

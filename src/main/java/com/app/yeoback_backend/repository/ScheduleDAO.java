@@ -36,4 +36,8 @@ public class ScheduleDAO {
     public void deleteAllByTripId(Long tripId) {
         scheduleMapper.deleteAllByTripId(tripId);
     }
+
+    public void deleteAllByTripDayId(Long tripDayId) {
+        scheduleMapper.deleteAllByTripDayId(tripDayId);
+    }
 }

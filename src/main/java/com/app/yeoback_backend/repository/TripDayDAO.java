@@ -32,4 +32,8 @@ public class TripDayDAO {
     public void deleteAllByTripId(Long tripId) {
         tripDayMapper.deleteAllByTripId(tripId);
     }
+
+    public void delete(Long id) {
+        tripDayMapper.delete(id);
+    }
 }

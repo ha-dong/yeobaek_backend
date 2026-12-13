@@ -41,6 +41,12 @@
         where id = #{id}
     </update>
 
+    <!-- 일차 한 건 삭제 -->
+    <delete id="delete">
+        delete from tbl_trip_day
+        where id = #{id}
+    </delete>
+
     <!-- 여행의 일차 전체 삭제 -->
     <delete id="deleteAllByTripId">
         delete from tbl_trip_day

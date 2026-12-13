@@ -18,4 +18,6 @@ public interface TripDayMapper {
     public void update(TripDayDTO tripDayDTO);
     // 여행의 일차 전체 삭제
     public void deleteAllByTripId(Long tripId);
+    // 일차 한 건 삭제 (여행 기간이 줄었을 때)
+    public void delete(Long id);
 }

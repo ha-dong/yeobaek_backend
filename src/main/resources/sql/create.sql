@@ -6,7 +6,7 @@ create type member_role as enum ('admin', 'member'); -- 회원 권한 (관리자
 create type oauth_provider as enum ('kakao', 'naver', 'google');
 create type rel_status as enum ('pending', 'done'); -- 친구 관계 상태 (대기 중, 완료)
 create type visibility as enum ('private', 'friends', 'public'); -- 공개 범위 (비공개, 친구만, 공개)
-create type companion_relation as enum ('pending', 'done', 'reject'); -- 동행 관계 상태 (대기 중, 완료, 거절)
+create type companion_status as enum ('pending', 'done', 'reject'); -- 회원 동행 초대 상태 (대기 중, 수락, 거절). 비회원 동행은 null
 create type together_purpose as enum ('meal', 'spot'); -- 모임 목적 (식사, 장소/관광)
 create type together_area as enum ('near', 'other'); -- 모임 지역 구분 (근처, 기타)
 create type together_status as enum ('open', 'close', 'ended'); -- 모임 상태 (모집 중, 모집 마감, 종료)
@@ -49,6 +49,9 @@ create table tbl_place (
                            created_datetime timestamp default now(),
                            updated_datetime timestamp default now()
 );
+create index idx_place_lat_lng on tbl_place (place_lat, place_lng); -- 지도 영역 안 모임 찾기 (인연 화면)
+
+
 
 -- 이미지 파일
 create table tbl_file (
@@ -63,12 +66,11 @@ create table tbl_file (
 -- 여행 목적지 (자기참조 구조)
 create table tbl_destination (
                                  id bigint generated always as identity primary key,
-                                 destination_parent_id bigint,
                                  destination_name varchar(255) not null,
-                                 destination_type destination_type not null,
+                                 destination_code varchar(2) not null,         -- 나라 코드 (ISO 3166-1, KR · JP …). 국내 도시는 KR
+                                 destination_type destination_type not null,   -- country: 나라 (해외 여행지 · 출발지) / city: 국내 도시 (국내 여행지)
                                  created_datetime timestamp default now(),
-                                 constraint fk_destination_parent foreign key (destination_parent_id)
-                                     references tbl_destination(id)
+                                 constraint uq_destination unique (destination_name, destination_type)
 );
 
 -- 여행 취향 (화면: 프로필 > 여행 취향 · 기초 데이터는 이 파일 맨 아래)
@@ -320,16 +322,18 @@ create table tbl_trip_note (
 create table tbl_trip_companion (
                                     id bigint generated always as identity primary key,
                                     trip_id bigint not null,
-                                    member_id bigint,
-                                    companion_is_member boolean default false,
-                                    companion_name varchar(20),
+                                    member_id bigint,                                 -- 여백 회원이면 회원 id, 비회원이면 null
+                                    companion_name varchar(20),                       -- 비회원 이름 (회원은 닉네임을 쓰므로 비어도 됨)
                                     companion_contact varchar(20),
-                                    companion_relation companion_relation default 'reject',
+                                    companion_relation varchar(10),                   -- 화면의 관계 드롭다운 값 (친구 · 가족 · 연인 · 동료 · 기타, '선택 안 함'은 null)
+                                    companion_status companion_status,                -- 회원 초대 상태 (회원: 처음 pending, 비회원: null)
                                     created_datetime timestamp default now(),
                                     constraint fk_companion_trip foreign key (trip_id)
                                         references tbl_trip(id),
                                     constraint fk_companion_member foreign key (member_id)
-                                        references tbl_member(id)
+                                        references tbl_member(id),
+                                    constraint ck_companion_who check (member_id is not null or companion_name is not null),
+                                    constraint uq_companion_member unique (trip_id, member_id)  -- member_id 가 null 인 비회원은 여러 명 가능
 );
 
 
@@ -412,26 +416,17 @@ insert into tbl_vibe (vibe_name) values
                                      ('평온한'), ('계획적인'), ('평화로운'), ('활발한'), ('여유로운'), ('재밌는'), ('무계획의'), ('회복되는'), ('조용한'),
                                      ('나즈막한'), ('체계적인'), ('가벼운'), ('로컬적인'), ('활기찬'), ('체험하는');
 
--- 여행 목적지 기본 데이터 (id 순서가 프론트 src/utils/destination.ts의 임시 매핑과 같아야 해서, 순서를 고정해서 넣는다)
--- 나라: 1 대한민국, 2 일본, 3 베트남
-insert into tbl_destination (destination_name, destination_type) values
-                                                                     ('대한민국','country'),('일본','country'),('베트남','country');
--- 도시: 4 서울, 5 부산, 6 제주, 7 도쿄, 8 오사카, 9 다낭 (상위 나라는 이름으로 찾아서 parent_id에 넣는다)
-insert into tbl_destination (destination_parent_id, destination_name, destination_type)
-select p.id, c.city_name, 'city'::destination_type
-from (values ('대한민국', '서울', 1), ('대한민국', '부산', 2), ('대한민국', '제주', 3),
-             ('일본', '도쿄', 4), ('일본', '오사카', 5),
-             ('베트남', '다낭', 6)) as c(country_name, city_name, ord)
-         join tbl_destination p on p.destination_name = c.country_name and p.destination_type = 'country'
-order by c.ord;
--- 나라(출발지용 포함): 10 대만, 11 태국, 12 프랑스, 13 미국, 14 중국, 15 기타(출발지 선택용 임시 항목)
-insert into tbl_destination (destination_name, destination_type) values
-                                                                     ('대만','country'),('태국','country'),('프랑스','country'),
-                                                                     ('미국','country'),('중국','country'),('기타','country');
--- 도시: 16 강릉, 17 경주, 18 여수, 19 후쿠오카, 20 타이베이, 21 방콕, 22 파리
-insert into tbl_destination (destination_parent_id, destination_name, destination_type)
-select p.id, c.city_name, 'city'::destination_type
-from (values ('대한민국', '강릉', 1), ('대한민국', '경주', 2), ('대한민국', '여수', 3),
-             ('일본', '후쿠오카', 4), ('대만', '타이베이', 5), ('태국', '방콕', 6), ('프랑스', '파리', 7)) as c(country_name, city_name, ord)
-         join tbl_destination p on p.destination_name = c.country_name and p.destination_type = 'country'
-order by c.ord;
+-- 여행지 기본 데이터
+--  해외 여행 = 나라 (country), 국내 여행 = 도시 (city, 나라 코드 KR). 출발지는 나라만 고른다.
+--  프론트는 GET /api/destinations 로 받아서 쓰므로 id 순서에 기대지 않는다.
+insert into tbl_destination (destination_name, destination_code, destination_type) values
+    ('대한민국', 'KR', 'country'), ('일본', 'JP', 'country'), ('베트남', 'VN', 'country'), ('대만', 'TW', 'country'),
+    ('태국', 'TH', 'country'), ('프랑스', 'FR', 'country'), ('미국', 'US', 'country'), ('중국', 'CN', 'country'),
+    ('기타', 'ZZ', 'country');  -- 출발지 '기타' (ZZ: 정해지지 않은 나라)
+
+insert into tbl_destination (destination_name, destination_code, destination_type) values
+    ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
+    ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
+
+CREATE ROLE yeobaek LOGIN PASSWORD '1234';
+CREATE DATABASE yeobaek OWNER yeobaek;

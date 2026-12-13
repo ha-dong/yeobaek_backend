@@ -2,25 +2,24 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.app.yeoback_backend.mapper.TripCompanionMapper">
 
-    <!-- 동행 추가 -->
+    <!-- 동행 추가 (회원 여부는 member_id 로 구분) -->
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         insert into tbl_trip_companion (trip_id,
                                         member_id,
-                                        companion_is_member,
                                         companion_name,
                                         companion_contact,
-                                        companion_relation)
-        values (#{tripId}, #{memberId}, #{companionIsMember}, #{companionName}, #{companionContact}, #{companionRelation})
+                                        companion_relation,
+                                        companion_status)
+        values (#{tripId}, #{memberId}, #{companionName}, #{companionContact}, #{companionRelation}, #{companionStatus})
     </insert>
 
     <!-- 여행의 동행 목록 -->
     <select id="selectAllByTripId" resultType="com.app.yeoback_backend.dto.TripCompanionDTO">
         select id, trip_id, member_id,
-               companion_is_member,
                companion_name,
                companion_contact,
                companion_relation,
-               created_datetime
+               companion_status
         from tbl_trip_companion
         where trip_id = #{tripId}
         order by id

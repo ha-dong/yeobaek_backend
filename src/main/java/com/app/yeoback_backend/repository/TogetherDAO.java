@@ -25,6 +25,14 @@ public class TogetherDAO {
     public List<TogetherDTO> findAll(Long viewerId) { // 보는 사람 번호를 같이 넘김 → 목록 "참여 중" 표시
         return togetherMapper.selectAll(viewerId);
     }
+    // 지도 영역 안의 모임
+    public List<TogetherDTO> findInBounds(Long viewerId, double swLat, double swLng, double neLat, double neLng, int limit) {
+        return togetherMapper.selectInBounds(viewerId, swLat, swLng, neLat, neLng, limit);
+    }
+    // 장소를 고르지 않은 모임
+    public List<TogetherDTO> findWithoutPlace(Long viewerId, int limit) {
+        return togetherMapper.selectWithoutPlace(viewerId, limit);
+    }
     // 모임장 번호
     public Long findHostId(Long id) {
         return togetherMapper.selectHostId(id);

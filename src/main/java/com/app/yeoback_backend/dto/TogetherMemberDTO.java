@@ -22,6 +22,7 @@ public class TogetherMemberDTO implements Serializable {
     private Integer togetherGuestMember; //데려오는 동행 수
     private LocalDateTime createdDatetime; // 들어온 시간
     private String memberAlias;
+    private String avatarUrl; // //추가 참여자 프로필 사진 (/api/files/{id}), 없으면 null → 대화방 참여자 명단
     public TogetherMemberVO toTogetherMemberVO() {
         return TogetherMemberVO.builder()
                 .id(id)
