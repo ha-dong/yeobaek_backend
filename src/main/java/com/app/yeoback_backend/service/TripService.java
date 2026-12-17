@@ -38,6 +38,7 @@ public class TripService {
     private final ScheduleDAO scheduleDAO;
     private final PlaceDAO placeDAO;
     private final DestinationDAO destinationDAO;
+    private final TripNoteService tripNoteService;
 
     // ===================== 여행 =====================
 
@@ -103,9 +104,11 @@ public class TripService {
     //  일정은 일정 API(schedule/add · update · delete)로 따로 저장한다 (자동 저장)
     public void updateTrip(TripDTO tripDTO, Long memberId) {
         TripDTO before = findMyTrip(tripDTO.getId(), memberId);
+        checkEditable(before);
         tripDTO.setMemberId(memberId);
         checkTrip(tripDTO);
-        if (tripDTO.getTripStatus() == null) {
+        // 완료(finish)는 수첩에 저장할 때만 바뀐다 (TripNoteService) → 화면이 보낸 finish 는 무시
+        if (tripDTO.getTripStatus() == null || tripDTO.getTripStatus() == TripStatus.FINISH) {
             tripDTO.setTripStatus(before.getTripStatus());
         }
         tripDAO.update(tripDTO);
@@ -164,6 +167,7 @@ public class TripService {
     // 여행 삭제 (저장의 반대 순서: 일정 → 일차 → 동행 → 여행)
     public void deleteTrip(Long id, Long memberId) {
         findMyTrip(id, memberId);
+        tripNoteService.deleteAllForTrip(id); // 수첩 칸 · 방문 기록 · 사진 먼저 (일차를 참조하므로)
         scheduleDAO.deleteAllByTripId(id);
         tripDayDAO.deleteAllByTripId(id);
         tripCompanionDAO.deleteAllByTripId(id);
@@ -176,7 +180,7 @@ public class TripService {
     public void updateDay(TripDayDTO tripDayDTO, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayDTO.getId())
                 .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
-        findMyTrip(day.getTripId(), memberId);
+        checkEditable(findMyTrip(day.getTripId(), memberId));
         tripDayDAO.update(tripDayDTO);
     }
 
@@ -191,7 +195,7 @@ public class TripService {
 
     // 일정 추가
     public ScheduleDTO addSchedule(ScheduleDTO scheduleDTO, Long memberId) {
-        checkMyDay(scheduleDTO.getTripDayId(), memberId);
+        checkEditable(checkMyDay(scheduleDTO.getTripDayId(), memberId));
         scheduleDTO.setMemberId(memberId);
         savePlace(scheduleDTO);
         scheduleDAO.save(scheduleDTO);
@@ -202,7 +206,7 @@ public class TripService {
     public void updateSchedule(ScheduleDTO scheduleDTO, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(scheduleDTO.getId())
                 .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
-        checkMyDay(schedule.getTripDayId(), memberId);
+        checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         // 장소를 새로 골랐으면 찾거나 저장해서 연결 (장소를 지웠으면 placeId 가 null 로 온다)
         savePlace(scheduleDTO);
         scheduleDAO.update(scheduleDTO);
@@ -212,7 +216,7 @@ public class TripService {
     public void deleteSchedule(Long id, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
-        checkMyDay(schedule.getTripDayId(), memberId);
+        checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         scheduleDAO.delete(id);
     }
 
@@ -235,11 +239,18 @@ public class TripService {
         return tripDTO;
     }
 
-    // 일차가 내 여행에 속하는지 확인
-    private void checkMyDay(Long tripDayId, Long memberId) {
+    // 일차가 내 여행에 속하는지 확인 → 그 여행
+    private TripDTO checkMyDay(Long tripDayId, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayId)
                 .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
-        findMyTrip(day.getTripId(), memberId);
+        return findMyTrip(day.getTripId(), memberId);
+    }
+
+    // 수첩에 저장된(완료) 여행은 일정을 고칠 수 없다 — 수첩이 일정을 그대로 참조하기 때문
+    private void checkEditable(TripDTO trip) {
+        if (trip.getTripStatus() == TripStatus.FINISH) {
+            throw new ApiException(HttpStatus.CONFLICT, "finished", "수첩에 저장된 여행은 고칠 수 없어요.");
+        }
     }
 
     // 일정의 장소 저장 (이미 저장된 장소면 그 id 사용, 없으면 새로 저장) 후 placeId 연결

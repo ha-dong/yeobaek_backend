@@ -305,18 +305,32 @@ create table tbl_schedule (
 );
 
 -- 수첩 하루 기록 (tbl_trip_day, tbl_member 참조)
+--  여행이 끝나 수첩에 저장될 때 날짜마다 한 줄씩 만든다 (NoteService). 회원마다 하루에 한 줄
 create table tbl_trip_note (
                                id bigint generated always as identity primary key,
                                trip_day_id bigint not null,
                                member_id bigint not null,
-                               note_title varchar(255) not null,
-                               note_sentence varchar(255),
+                               note_title varchar(255) not null,               -- 그날 제목 (없으면 "부산의 2일차")
+                               note_sentence varchar(255),                     -- 오늘의 한 문장 (화면은 120자까지)
                                created_datetime timestamp default now(),
                                updated_datetime timestamp default now(),
                                constraint fk_note_trip_day foreign key (trip_day_id)
                                    references tbl_trip_day(id),
                                constraint fk_note_member foreign key (member_id)
-                                   references tbl_member(id)
+                                   references tbl_member(id),
+                               constraint uq_note_day_member unique (trip_day_id, member_id)
+);
+
+-- 수첩 방문 기록: 그날 일정 중 다녀온 곳 (tbl_trip_note, tbl_schedule 참조)
+create table tbl_trip_note_visit (
+                                     note_id bigint not null,
+                                     schedule_id bigint not null,
+                                     created_datetime timestamp default now(),
+                                     primary key (note_id, schedule_id),
+                                     constraint fk_visit_note foreign key (note_id)
+                                         references tbl_trip_note(id) on delete cascade,
+                                     constraint fk_visit_schedule foreign key (schedule_id)
+                                         references tbl_schedule(id) on delete cascade
 );
 
 -- 동행 인원 정보 (tbl_trip, tbl_member 참조)
