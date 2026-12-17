@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.app.yeoback_backend.mapper.TripNoteMapper">
+
+    <!-- 수첩 칸 만들기 (uq_note_day_member 덕분에 같은 날 · 같은 회원은 한 번만) -->
+    <insert id="insertIfAbsent">
+        insert into tbl_trip_note (trip_day_id, member_id, note_title)
+        values (#{tripDayId}, #{memberId}, #{noteTitle})
+        on conflict (trip_day_id, member_id) do nothing
+    </insert>
+
+    <sql id="noteColumns">
+        select n.id, d.trip_id, n.trip_day_id,
+               d.trip_day::date as trip_day,
+               n.member_id, n.note_title, n.note_sentence
+        from tbl_trip_note n
+                 join tbl_trip_day d on d.id = n.trip_day_id
+    </sql>
+
+    <select id="selectById" resultType="TripNoteDTO">
+        <include refid="noteColumns"/>
+        where n.id = #{id}
+    </select>
+
+    <select id="selectAllByTripId" resultType="TripNoteDTO">
+        <include refid="noteColumns"/>
+        where d.trip_id = #{tripId}
+          and n.member_id = #{memberId}
+        order by d.trip_day
+    </select>
+
+    <update id="updateSentence">
+        update tbl_trip_note
+        set note_sentence = #{noteSentence},
+            updated_datetime = now()
+        where id = #{id}
+    </update>
+
+    <select id="selectStats" resultType="NotebookDTO">
+        select count(*) as day_count,
+               count(*) filter (where coalesce(n.note_sentence, '') &lt;&gt; '') as sentence_count,
+               coalesce(sum((select count(*) from tbl_file_note fn where fn.note_id = n.id)), 0) as photo_count
+        from tbl_trip_note n
+                 join tbl_trip_day d on d.id = n.trip_day_id
+        where d.trip_id = #{tripId}
+          and n.member_id = #{memberId}
+    </select>
+
+    <update id="finishTrip">
+        update tbl_trip
+        set trip_status = 'finish',
+            updated_datetime = now()
+        where id = #{tripId}
+          and trip_status = 'save'
+    </update>
+
+    <!-- 설정 행이 없는 회원은 기본값(자동 저장 켬)으로 본다 -->
+    <select id="selectDueTripIds" resultType="java.lang.Long">
+        select t.id
+        from tbl_trip t
+                 left join tbl_member_setting s on s.id = t.member_id
+        where t.trip_status = 'save'
+          and t.trip_end_date::date &lt; #{today}
+          and coalesce(s.note_auto_save, true)
+        order by t.id
+    </select>
+
+    <!-- 방문 기록 -->
+    <select id="selectVisitIds" resultType="java.lang.Long">
+        select schedule_id from tbl_trip_note_visit
+        where note_id = #{noteId}
+        order by schedule_id
+    </select>
+
+    <delete id="deleteVisits">
+        delete from tbl_trip_note_visit where note_id = #{noteId}
+    </delete>
+
+    <insert id="insertVisits">
+        insert into tbl_trip_note_visit (note_id, schedule_id)
+        values
+        <foreach collection="scheduleIds" item="scheduleId" separator=",">
+            (#{noteId}, #{scheduleId})
+        </foreach>
+    </insert>
+
+    <select id="countSchedulesInDay" resultType="int">
+        select count(*) from tbl_schedule
+        where trip_day_id = #{tripDayId}
+          and id in
+        <foreach collection="scheduleIds" item="scheduleId" open="(" separator="," close=")">
+            #{scheduleId}
+        </foreach>
+    </select>
+
+    <!-- 그날의 기억 사진 (올린 순) -->
+    <insert id="insertNoteFile">
+        insert into tbl_file_note (id, note_id)
+        values (#{fileId}, #{noteId})
+    </insert>
+
+    <select id="selectPhotoIds" resultType="java.lang.Long">
+        select id from tbl_file_note
+        where note_id = #{noteId}
+        order by id
+    </select>
+
+    <select id="countPhotos" resultType="int">
+        select count(*) from tbl_file_note where note_id = #{noteId}
+    </select>
+
+    <select id="selectNoteIdByFileId" resultType="java.lang.Long">
+        select note_id from tbl_file_note where id = #{fileId}
+    </select>
+
+    <delete id="deleteNoteFile">
+        delete from tbl_file_note where id = #{fileId}
+    </delete>
+
+    <!-- 여행 삭제: 사진 연결 → 파일 → 수첩 칸 순서로 지운다 (방문 기록은 on delete cascade) -->
+    <select id="selectFilesByTripId" resultType="FileDTO">
+        select f.id, f.original_name, f.file_name, f.file_path, f.file_size, f.created_datetime
+        from tbl_file_note fn
+                 join tbl_file f on f.id = fn.id
+                 join tbl_trip_note n on n.id = fn.note_id
+                 join tbl_trip_day d on d.id = n.trip_day_id
+        where d.trip_id = #{tripId}
+    </select>
+
+    <delete id="deleteNoteFilesByTripId">
+        delete from tbl_file_note
+        where note_id in (select n.id
+                          from tbl_trip_note n
+                                   join tbl_trip_day d on d.id = n.trip_day_id
+                          where d.trip_id = #{tripId})
+    </delete>
+
+    <delete id="deleteAllByTripId">
+        delete from tbl_trip_note
+        where trip_day_id in (select id from tbl_trip_day where trip_id = #{tripId})
+    </delete>
+</mapper>
