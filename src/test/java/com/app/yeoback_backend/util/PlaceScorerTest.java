@@ -48,6 +48,21 @@ class PlaceScorerTest {
     }
 
     @Test
+    void 회원_추천은_다섯_명까지_점수를_더하고_없으면_그대로다() {
+        assertThat(PlaceScorer.recommendBonus(0)).isZero();
+        assertThat(PlaceScorer.recommendBonus(1)).isBetween(0.05, 0.07);
+        assertThat(PlaceScorer.recommendBonus(5)).isEqualTo(0.15);
+        assertThat(PlaceScorer.recommendBonus(100)).isEqualTo(0.15);
+
+        List<Candidate> two = List.of(place("a", PlaceKind.MEAL, ON_THE_WAY, null, null), place("b", PlaceKind.MEAL, ON_THE_WAY, null, null));
+        List<Scored> plain = PlaceScorer.scoreAll(lunchGap(), two, null);
+        List<Scored> loved = PlaceScorer.scoreAll(lunchGap(), two, null, java.util.Map.of("b", 1));
+        assertThat(loved).extracting(s -> s.candidate().placeId()).containsExactly("b", "a");
+        assertThat(loved.get(1).score()).isEqualTo(plain.get(0).score());
+        assertThat(loved.get(0).recommends()).isEqualTo(1);
+    }
+
+    @Test
     void 너무_돌아가는_곳은_뺀다() {
         List<Scored> result = PlaceScorer.scoreAll(lunchGap(), List.of(
                 place("far", PlaceKind.MEAL, FAR_AWAY, 4.9, 2000)), Weights.DEFAULT);

@@ -18,6 +18,7 @@ import java.util.Set;
  *
  *  1) 거르기: 시간이 모자라거나, 문을 닫았거나, 이미 일정에 있거나, 너무 돌아가는 곳은 뺀다
  *  2) 점수: 동선 · 시간 맞춤 · 평판 · 시간대 · 다양성 을 0~1 로 매겨 가중치로 더한다
+ *     여백 회원이 자유게시판에서 추천한 곳은 추천한 회원 수만큼 점수를 조금 더한다 (최대 0.15)
  *  3) LLM 에 넘길 후보: 점수 순으로 고르되 종류마다 개수를 제한해 골고루 남긴다
  *
  * 외부 호출이 없는 순수 계산이라 단위 테스트로 기준을 고정할 수 있다.
@@ -53,6 +54,9 @@ public final class PlaceScorer {
     static final double DEFAULT_PRIOR_RATING = 4.0;
     /** 영업시간을 모르는 곳의 점수 보정 */
     static final double UNKNOWN_HOURS_FACTOR = 0.85;
+    /** 여백 회원 추천 점수: 회원이 이만큼 추천하면 최대. 추천이 없는 곳은 점수가 그대로다 */
+    static final double MAX_RECOMMEND_BONUS = 0.15;
+    static final int FULL_RECOMMENDS = 5;
 
     // ───────────── 입력 · 출력 ─────────────
 
@@ -159,12 +163,18 @@ public final class PlaceScorer {
     /** 항목별 점수 (0~1) */
     public record Breakdown(double detour, double timeFit, double quality, double timeOfDay, double diversity) {}
 
-    public record Scored(Candidate candidate, double score, Fit fit, Breakdown breakdown) {}
+    /** recommends: 이 장소를 추천한 여백 회원 수 */
+    public record Scored(Candidate candidate, double score, Fit fit, Breakdown breakdown, int recommends) {}
 
     // ───────────── 진입점 ─────────────
 
     /** 후보 전체를 거르고 점수를 매겨 높은 순으로 돌려준다 */
     public static List<Scored> scoreAll(Gap gap, List<Candidate> candidates, Weights weights) {
+        return scoreAll(gap, candidates, weights, Map.of());
+    }
+
+    /** recommends: 후보의 placeId → 추천한 여백 회원 수 (없으면 0) */
+    public static List<Scored> scoreAll(Gap gap, List<Candidate> candidates, Weights weights, Map<String, Integer> recommends) {
         if (gap.minutes() < MIN_GAP_MIN || candidates == null || candidates.isEmpty()) return List.of();
         Weights w = weights == null ? Weights.DEFAULT : weights;
         double prior = priorRating(candidates);
@@ -187,7 +197,8 @@ public final class PlaceScorer {
                     + w.timeOfDay() * b.timeOfDay()
                     + w.diversity() * b.diversity();
             if (c.hours() == null) total *= UNKNOWN_HOURS_FACTOR;
-            result.add(new Scored(c, round(total), fit, b));
+            int fans = c.placeId() == null ? 0 : recommends.getOrDefault(c.placeId(), 0);
+            result.add(new Scored(c, round(clamp(total + recommendBonus(fans))), fit, b, fans));
         }
         result.sort(Comparator.comparingDouble(Scored::score).reversed());
         return result;
@@ -280,10 +291,15 @@ public final class PlaceScorer {
         if (c.placeId() != null && gap.excludeIds().contains(c.placeId())) return true;
         for (NamedPoint e : gap.existing()) {                                  // 이미 일정에 있음
             if (e == null || e.at() == null) continue;
-            if (sameName(e.name(), c.name()) && distanceM(e.at(), c.at()) <= SAME_PLACE_M) return true;
+            if (samePlace(e.name(), e.at(), c.name(), c.at())) return true;
         }
         return c.rating() != null && c.rating() < LOW_RATING
                 && c.reviewCount() != null && c.reviewCount() >= LOW_RATING_MIN_REVIEWS;
+    }
+
+    /** 이름이 같고 100m 안이면 같은 장소로 본다 (외부 id 로 비교할 수 없을 때) */
+    public static boolean samePlace(String nameA, LatLng a, String nameB, LatLng b) {
+        return sameName(nameA, nameB) && distanceM(a, b) <= SAME_PLACE_M;
     }
 
     private static boolean sameName(String a, String b) {
@@ -330,6 +346,12 @@ public final class PlaceScorer {
             case SHOPPING -> night ? 0.4 : 0.7;
             case OTHER -> 0.4;
         };
+    }
+
+    /** 회원 추천 가산점: 1명 약 0.06, 5명부터 0.15. 처음 몇 명이 크게, 뒤로 갈수록 조금씩 오른다 */
+    static double recommendBonus(int members) {
+        if (members <= 0) return 0;
+        return MAX_RECOMMEND_BONUS * clamp(Math.log(1 + members) / Math.log(1 + FULL_RECOMMENDS));
     }
 
     /** 앞뒤 일정과 같은 종류면 깎는다 (박물관 다음 또 박물관). 앞뒤 종류를 모르면 거의 중립 */

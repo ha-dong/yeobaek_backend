@@ -2,6 +2,7 @@ package com.app.yeoback_backend.service;
 
 import com.app.yeoback_backend.common.exception.ApiException;
 import com.app.yeoback_backend.dto.*;
+import com.app.yeoback_backend.repository.PostDAO;
 import com.app.yeoback_backend.repository.ScheduleDAO;
 import com.app.yeoback_backend.repository.TripDAO;
 import com.app.yeoback_backend.repository.TripDayDAO;
@@ -19,6 +20,8 @@ import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -28,6 +31,7 @@ class RecommendServiceTest {
     ScheduleDAO scheduleDAO = mock(ScheduleDAO.class);
     TripDayDAO tripDayDAO = mock(TripDayDAO.class);
     TripDAO tripDAO = mock(TripDAO.class);
+    PostDAO postDAO = mock(PostDAO.class);
     FakeLlm llm = new FakeLlm();
     FakeSearch search = new FakeSearch();
     RecommendService service;
@@ -52,7 +56,7 @@ class RecommendServiceTest {
             search.places.add(found("m" + i, "식당" + i, PlaceKind.MEAL));
             search.places.add(found("c" + i, "카페" + i, PlaceKind.CAFE));
         }
-        service = new RecommendService(List.of(search), llm, scheduleDAO, tripDayDAO, tripDAO, new ObjectMapper(), 3);
+        service = new RecommendService(List.of(search), llm, scheduleDAO, tripDayDAO, tripDAO, postDAO, new ObjectMapper(), 3);
     }
 
     @Test
@@ -119,6 +123,77 @@ class RecommendServiceTest {
         assertThatThrownBy(() -> service.recommend(1L, 7L))
                 .isInstanceOf(ApiException.class).extracting("reason").isEqualTo("daily_limit");
         assertThat(search.calls).isEqualTo(1); // 같은 곳은 캐시에서
+    }
+
+    @Test
+    void 회원이_추천한_검색_결과는_위로_올라오고_회원_수가_붙는다() {
+        llm.available = false;
+        members(memberPlace(1L, "c5", "카페5", "cafe", ON_THE_WAY, 5));
+
+        RecommendDTO result = service.recommend(1L, 7L);
+
+        var c5 = result.getPicks().stream().filter(p -> p.getPlace().getPlaceName().equals("카페5")).findFirst().orElseThrow();
+        assertThat(c5.getRecommendCount()).isEqualTo(5);
+        // 추천이 없는 다른 카페보다 앞
+        assertThat(result.getPicks().stream().filter(p -> p.getKind().equals("cafe")).findFirst().orElseThrow()).isSameAs(c5);
+        assertThat(result.getPicks()).filteredOn(p -> p != c5).allMatch(p -> p.getRecommendCount() == 0);
+    }
+
+    @Test
+    void 검색에_없는_회원_추천_장소도_후보가_되고_캐시는_바뀌지_않는다() {
+        llm.available = false;
+        members(memberPlace(9L, null, "숨은 국밥집", "meal", ON_THE_WAY, 3));
+
+        var first = service.recommend(1L, 7L).getPicks().get(0);
+        assertThat(first.getPlace().getPlaceName()).isEqualTo("숨은 국밥집");
+        assertThat(first.getRecommendCount()).isEqualTo(3);
+
+        members(); // 글이 지워지면 다음 추천부터 바로 빠진다
+        assertThat(service.recommend(1L, 7L).getPicks()).noneMatch(p -> p.getPlace().getPlaceName().equals("숨은 국밥집"));
+        assertThat(search.calls).isEqualTo(1);
+    }
+
+    @Test
+    void 추천받은_곳이라도_일정에_있거나_멀면_나오지_않는다() {
+        llm.available = false;
+        members(memberPlace(1L, null, "해운대해수욕장", "sight", new LatLng(35.1587, 129.1604), 9),
+                memberPlace(2L, null, "먼 곳", "meal", new LatLng(35.3000, 129.1400), 9));
+
+        assertThat(service.recommend(1L, 7L).getPicks())
+                .noneMatch(p -> Set.of("해운대해수욕장", "먼 곳").contains(p.getPlace().getPlaceName()));
+    }
+
+    @Test
+    void 이름이_같고_가까우면_같은_곳으로_본다() {
+        llm.available = false;
+        members(memberPlace(1L, null, "식당 1", "meal", ON_THE_WAY, 2));
+
+        assertThat(service.recommend(1L, 7L).getPicks()).noneMatch(p -> p.getPlace().getPlaceName().equals("식당 1"))
+                .anyMatch(p -> p.getPlace().getPlaceName().equals("식당1") && p.getRecommendCount() == 2);
+    }
+
+    @Test
+    void 회원_추천을_못_읽어도_추천은_나온다() {
+        llm.available = false;
+        when(postDAO.findRecommendedPlaces(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyInt()))
+                .thenThrow(new IllegalStateException("db"));
+        assertThat(service.recommend(1L, 7L).getPicks()).hasSize(5);
+    }
+
+    void members(PostPlaceDTO... places) {
+        when(postDAO.findRecommendedPlaces(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyInt())).thenReturn(List.of(places));
+    }
+
+    static PostPlaceDTO memberPlace(Long id, String kakaoId, String name, String kind, LatLng at, int count) {
+        PostPlaceDTO p = new PostPlaceDTO();
+        p.setId(id);
+        p.setKakaoPlaceId(kakaoId);
+        p.setPlaceName(name);
+        p.setPlaceLat(at.lat());
+        p.setPlaceLng(at.lng());
+        p.setPlaceKind(kind);
+        p.setRecommendCount(count);
+        return p;
     }
 
     static ScheduleDTO schedule(long id, String title, int h, int m, LatLng at) {
