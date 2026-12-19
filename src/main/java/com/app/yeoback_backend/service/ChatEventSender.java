@@ -33,6 +33,18 @@ public class ChatEventSender {
                 messagingTemplate.convertAndSendToUser(String.valueOf(id), EVENTS, event))); // /user/{번호}/queue/events
     }
 
+    /** 메세지 수정 소식 배달 (그 메세지를 볼 수 있는 참여자에게만) */
+    public void edited(Long togetherId, ChatMessageDTO chatMessage) {
+        ChatEventDTO event = ChatEventDTO.edited(togetherId, chatMessage);
+        List<Long> memberIds = togetherMemberDAO.findAllByTogetherId(togetherId).stream()
+                .filter(m -> m.getCreatedDatetime() == null || chatMessage.getCreatedDatetime() == null
+                        || !m.getCreatedDatetime().isAfter(chatMessage.getCreatedDatetime())) // 메세지보다 늦게 들어온 사람은 제외
+                .map(TogetherMemberDTO::getMemberId)
+                .toList();
+        afterCommit(() -> memberIds.forEach(id -> // DB 저장 확정 뒤에 배달
+                messagingTemplate.convertAndSendToUser(String.valueOf(id), EVENTS, event)));
+    }
+
     /** 보내기 실패를 보낸 사람에게만 */
     public void error(Long memberId, Long togetherId, String tempId, String reason, String error) {
         messagingTemplate.convertAndSendToUser(String.valueOf(memberId), ERRORS, // 보낸 사람 개인 함만

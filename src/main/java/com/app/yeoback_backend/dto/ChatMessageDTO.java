@@ -22,12 +22,17 @@ public class ChatMessageDTO { // 클래스 시작 = 서류 양식 이름
     private String message; // 메시지 내용
     private String messageType; // TEXT = 사람이 보낸 말, NOTICE = "OO님이 들어왔어요" 같은 안내
     private LocalDateTime createdDatetime; // 보낸 시각 (DB 값 그대로, 시간대 표시 없음)
+    private LocalDateTime updatedDatetime; // 메세지 수정 시각 (수정 안 했으면 null)
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul"); // //추가 DB 시각은 한국 시간으로 찍힘 (서버 · DB 가 한국 PC)
 
-    // //추가 [④-1] JSON 에 createdAt 칸이 하나 더 생김: "2026-12-05T19:05:00+09:00" (+09:00 = 한국 시각이라는 표시)
     //   → 화면(api/chat.ts)이 이 값을 원하는 시간대로 바꿔 보여 줌. createdDatetime 은 예전 화면을 위해 그대로 둠
     public OffsetDateTime getCreatedAt() {
         return createdDatetime == null ? null : createdDatetime.atZone(SEOUL).toOffsetDateTime(); // 시각에 "한국" 표시 붙이기
+    }
+
+    // 메세지 수정 시각 (JSON updatedAt) → 값이 있으면 화면에 (수정) 표시
+    public OffsetDateTime getUpdatedAt() {
+        return updatedDatetime == null ? null : updatedDatetime.atZone(SEOUL).toOffsetDateTime();
     }
 } // 클래스 끝

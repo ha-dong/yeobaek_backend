@@ -240,6 +240,7 @@ create table tbl_chat_message (
                                   message text not null,
                                   message_type varchar(20) default 'TEXT',   -- 메시지 타입 (TEXT, IMAGE, NOTICE)
                                   created_datetime timestamp default now(),
+                                  updated_datetime timestamp,                -- 메세지 수정 시각 (수정 안 했으면 null)
                                   constraint fk_chat_message_chat foreign key (chat_id)
                                       references tbl_chat(id),
                                   constraint fk_chat_message_sender foreign key (sender_id)
@@ -429,3 +430,4 @@ insert into tbl_destination (destination_name, destination_code, destination_typ
     ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
     ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
 alter table tbl_get_together add column if not exists together_tastes varchar(255);
+alter table tbl_chat_message add column if not exists updated_datetime timestamp; -- 메세지 수정 추가 (기존 DB 용)
