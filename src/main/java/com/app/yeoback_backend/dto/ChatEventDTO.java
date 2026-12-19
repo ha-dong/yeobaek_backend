@@ -1,6 +1,7 @@
 // //추가 (새 파일) [채팅] 웹소켓으로 화면에 보내는 "소식" 한 건의 양식
 //   개인 함 /user/queue/events 로 오는 모든 소식이 이 모양 → 화면(lib/chatSocket.ts)은 type 을 보고 나눠 처리
 //   1단계: MESSAGE(새 글 · 입장 안내), ERROR(보내기 실패)  /  2단계 이후: READ · JOIN · LEAVE · STATUS 추가 예정
+//   EDIT: 메세지 수정
 package com.app.yeoback_backend.dto; // 양식 모음
 
 import lombok.Getter; // getXxx() 자동 생성 → Jackson 이 JSON 으로 바꿀 때 사용
@@ -11,7 +12,7 @@ import lombok.ToString; // 로그용 toString()
 @Getter @Setter @ToString /* 해석: 꺼내기 · 넣기 · 문자열, 기능: 칸마다 get/set 과 toString 을 자동으로 만듦 */
 @NoArgsConstructor /* 해석: 빈 생성자, 기능: new ChatEventDTO() 로 빈 양식을 만든 뒤 칸을 채움 */
 public class ChatEventDTO {
-    private String type; // MESSAGE · ERROR (나중에 READ · JOIN · LEAVE · STATUS)
+    private String type; // MESSAGE · ERROR · EDIT(메세지 수정) (나중에 READ · JOIN · LEAVE · STATUS)
     private Long togetherId; // 어느 모임의 소식인지 → 화면이 지금 열린 대화방인지 비교
     private String togetherTitle; // //추가 [채팅 알림] 모임 이름 → 대화방 밖에서 뜨는 알림 배너의 첫 줄 (MESSAGE 일 때만)
     private Long hostId; // //추가 [입장 알림] 모임장 회원 번호 → 화면이 "내가 모임장이면" 입장 안내(NOTICE)를 알림으로 띄움 (MESSAGE 일 때만)
@@ -28,6 +29,14 @@ public class ChatEventDTO {
         event.setHostId(hostId); // //추가 [입장 알림] 모임장만 입장 알림을 받게
         event.setChatMessage(chatMessage);
         event.setTempId(tempId); // 보낸 사람 화면만 이 값을 씀 (다른 사람은 무시)
+        return event;
+    }
+
+    public static ChatEventDTO edited(Long togetherId, ChatMessageDTO chatMessage) { // 메세지 수정 소식 (알림 배너는 안 뜸)
+        ChatEventDTO event = new ChatEventDTO();
+        event.setType("EDIT");
+        event.setTogetherId(togetherId);
+        event.setChatMessage(chatMessage); // 수정된 메세지
         return event;
     }
 

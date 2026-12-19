@@ -1,6 +1,7 @@
 // [채팅] 모임 대화 주소 안내 데스크
 //   GET  /api/together/{모임번호}/chat/messages?after=0   메시지 읽기 (들어온 시각 이후만)
 //   POST /api/together/{모임번호}/chat/messages           메시지 보내기  body: { "message": "안녕하세요" }
+//   PATCH /api/together/{모임번호}/chat/messages/{메시지번호}  메세지 수정  body: { "message": "수정 내용" }
 package com.app.yeoback_backend.controller.chat; // //수정 together → chat 폴더로 옮김 (채팅 컨트롤러를 한곳에 모음, ChatStompController 와 같은 곳)
 
 import com.app.yeoback_backend.auth.CustomUserDetails; // 로그인한 사람 정보 (토큰에서 꺼냄)
@@ -32,5 +33,13 @@ public class ChatApiController { // 클래스 시작
                                                @RequestBody Map<String, String> body, // { "message": "..." }
                                                @AuthenticationPrincipal CustomUserDetails userDetails) { // 로그인한 사람
         return ResponseEntity.ok(chatService.send(togetherId, userDetails.getId(), body.get("message"), null)); // 200 + 저장된 메시지 · //수정 tempId 자리 null (REST 는 응답으로 바로 받으므로 짝 맞출 필요 없음) → 다른 참여자에게도 웹소켓으로 배달됨
+    } // 메서드 끝
+
+    @PatchMapping("/messages/{messageId:\\d+}") // 메세지 수정 (내 메세지만)
+    public ResponseEntity<ChatMessageDTO> edit(@PathVariable Long togetherId,
+                                               @PathVariable Long messageId,
+                                               @RequestBody Map<String, String> body, // { "message": "수정 내용" }
+                                               @AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(chatService.edit(togetherId, userDetails.getId(), messageId, body.get("message"))); // 200 + 수정된 메세지
     } // 메서드 끝
 } // 클래스 끝
