@@ -16,15 +16,15 @@ public class ChatDAO { // 클래스 시작
 
     public void createChat(Long togetherId) { // 채팅방 만들기 (모임을 만들 때 한 번)
         chatMapper.insertChat(togetherId); // tbl_chat 에 한 줄 넣기
-    } // 메서드 끝
+    }
 
     public Long findChatId(Long togetherId) { // 모임의 채팅방 번호
         return chatMapper.selectChatId(togetherId); // 없으면 null
-    } // 메서드 끝
+    }
 
     public void saveMessage(ChatMessageDTO chatMessageDTO) { // 메시지 저장
         chatMapper.insertMessage(chatMessageDTO); // 끝나면 chatMessageDTO.getId() 에 새 번호
-    } // 메서드 끝
+    }
 
     public void saveJoinNotice(Long togetherId, Long memberId) { // "OO님이 들어왔어요" 저장
         chatMapper.insertJoinNotice(togetherId, memberId); // 채팅방이 없으면 아무것도 저장하지 않음
@@ -32,6 +32,10 @@ public class ChatDAO { // 클래스 시작
 
     public Optional<ChatMessageDTO> findLatestNotice(Long togetherId, Long memberId) { // //추가 이 사람의 가장 최근 입장 안내 → ChatService.joinNotice 가 배달할 때
         return chatMapper.selectLatestNotice(togetherId, memberId); // 없으면 빈 상자
+    } // 메서드 끝
+
+    public void updateMessage(Long id, String message) { // 메세지 수정: 기존 메세지 덮어쓰기
+        chatMapper.updateMessage(id, message);
     } // 메서드 끝
 
     public Optional<ChatMessageDTO> findMessage(Long id) { // 메시지 한 개

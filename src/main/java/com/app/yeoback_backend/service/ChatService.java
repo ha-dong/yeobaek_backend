@@ -42,13 +42,7 @@ public class ChatService { // 클래스 시작
         if ("ended".equals(together.getTogetherStatus())) { // 끝난 모임이면
             throw new ApiException(HttpStatus.CONFLICT, "ended", "끝난 모임에는 메시지를 보낼 수 없어요."); // 409 (읽기만 가능)
         } // if 끝
-        String text = message == null ? "" : message.trim(); // 앞뒤 빈칸 지우기 (null 이면 빈 글자)
-        if (text.isEmpty()) { // 아무것도 안 적었으면
-            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "메시지를 입력해 주세요."); // 400
-        } // if 끝
-        if (text.length() > MAX_LENGTH) { // 너무 길면
-            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "메시지는 " + MAX_LENGTH + "자까지 보낼 수 있어요."); // 400
-        } // if 끝
+        String text = checkText(message); // 빈 글 · 300자 검사 (메세지 수정과 같이 씀)
 
         Long chatId = chatDAO.findChatId(togetherId); // 이 모임의 채팅방 번호
         if (chatId == null) { // 채팅 기능을 켜기 전에 만든 모임이라 채팅방이 없으면
@@ -66,6 +60,45 @@ public class ChatService { // 클래스 시작
         chatEventSender.message(togetherId, together.getTogetherTitle(), together.getMemberId(), saved, tempId); // //추가 참여자 전원에게 실시간 배달 (DB 확정 뒤) → 3초 폴링 대신 0초 · //수정 모임 이름도 같이 (대화방 밖 알림 배너 첫 줄) · //수정 [입장 알림] 모임장 번호도 같이
         return saved; // REST 로 보낸 경우 응답으로도 돌려줌
     } // 메서드 끝
+
+    // 메세지 수정: 내 메세지만 가능, 기존 메세지 덮어쓰기 후 수정된 메세지 돌려줌
+    public ChatMessageDTO edit(Long togetherId, Long memberId, Long messageId, String message) {
+        TogetherDTO together = findTogether(togetherId); // 없는 모임이면 404
+        checkMember(togetherId, memberId); // 참여 안 한 사람이면 403
+        if ("ended".equals(together.getTogetherStatus())) { // 끝난 모임은 수정 불가
+            throw new ApiException(HttpStatus.CONFLICT, "ended", "끝난 모임의 메시지는 고칠 수 없어요.");
+        }
+        String text = checkText(message); // 빈 글 · 300자 검사
+
+        ChatMessageDTO origin = chatDAO.findMessage(messageId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "메시지를 찾을 수 없어요."));
+        if (!origin.getChatId().equals(chatDAO.findChatId(togetherId))) { // 다른 모임 대화방의 메세지면 404
+            throw new ApiException(HttpStatus.NOT_FOUND, "not_found", "메시지를 찾을 수 없어요.");
+        }
+        if (!memberId.equals(origin.getSenderId()) || !"TEXT".equals(origin.getMessageType())) { // 남의 메세지 · 입장 안내는 수정 불가
+            throw new ApiException(HttpStatus.FORBIDDEN, "not_owner", "내가 보낸 메시지만 고칠 수 있어요.");
+        }
+        if (text.equals(origin.getMessage())) { // 내용이 같으면 저장 안 함
+            return origin;
+        }
+
+        chatDAO.updateMessage(messageId, text); // 기존 메세지 덮어쓰기 + 수정 시각 기록
+        ChatMessageDTO saved = chatDAO.findMessage(messageId).orElse(origin);
+        chatEventSender.edited(togetherId, saved); // 참여자 화면에 수정 메세지 바로 반영 (웹소켓 EDIT)
+        return saved;
+    }
+
+    // 메세지 글 검사 (보내기 · 수정 같이 씀)
+    private String checkText(String message) {
+        String text = message == null ? "" : message.trim(); // 앞뒤 빈칸 지우기 (null 이면 빈 글자)
+        if (text.isEmpty()) { // 아무것도 안 적었으면
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "메시지를 입력해 주세요."); // 400
+        }
+        if (text.length() > MAX_LENGTH) { // 너무 길면
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "메시지는 " + MAX_LENGTH + "자까지 보낼 수 있어요."); // 400
+        }
+        return text;
+    }
 
     // //추가 "OO님이 들어왔어요." 저장 + 참여자 전원에게 배달 (TogetherService.join 이 부름, 전에는 TogetherService 가 ChatDAO 를 직접 불렀음)
     public void joinNotice(Long togetherId, Long memberId) {
