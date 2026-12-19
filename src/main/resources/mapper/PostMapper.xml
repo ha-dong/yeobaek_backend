@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.app.yeoback_backend.mapper.PostMapper">
+
+    <!-- 글 + 장소 (장소가 없으면 place 는 null) -->
+    <resultMap id="postWithPlace" type="com.app.yeoback_backend.dto.PostDTO" autoMapping="true">
+        <id property="id" column="id"/>
+        <association property="place" javaType="com.app.yeoback_backend.dto.PlaceDTO" columnPrefix="p_" autoMapping="true">
+            <id property="id" column="id"/>
+        </association>
+        <!-- 첫 사진만 담긴다. 상세에서는 PostService 가 전체 목록으로 바꿔 넣는다 -->
+        <collection property="photoIds" ofType="long" javaType="list">
+            <result column="cover_photo_id"/>
+        </collection>
+    </resultMap>
+
+    <sql id="postColumns">
+        b.id, b.member_id, b.post_category, b.post_title,
+        b.place_id, b.place_kind,
+        b.created_datetime, b.updated_datetime,
+        coalesce(m.member_alias, '여행자') as member_alias,
+        (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = m.id) as avatar_url,
+        (select count(*) from tbl_file_post fp where fp.post_id = b.id) as photo_count,
+        (select count(*) from tbl_post_like l where l.post_id = b.id) as like_count,
+        (select count(*) from tbl_post_comment c where c.post_id = b.id and not c.comment_hidden) as comment_count,
+        exists (select 1 from tbl_post_like l where l.post_id = b.id and l.member_id = #{viewerId,jdbcType=BIGINT}) as liked,
+        (select min(fp.id) from tbl_file_post fp where fp.post_id = b.id) as cover_photo_id,
+        p.id as p_id,
+        p.google_place_id as p_google_place_id,
+        p.kakao_place_id as p_kakao_place_id,
+        p.place_name as p_place_name,
+        p.place_address as p_place_address,
+        p.place_lat as p_place_lat,
+        p.place_lng as p_place_lng
+    </sql>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        insert into tbl_post (member_id, post_category, post_title, post_content, place_id, place_kind)
+        values (#{memberId}, #{postCategory}, #{postTitle}, #{postContent}, #{placeId}, #{placeKind})
+    </insert>
+
+    <update id="update">
+        update tbl_post
+        set post_category = #{postCategory},
+            post_title = #{postTitle},
+            post_content = #{postContent},
+            place_id = #{placeId},
+            place_kind = #{placeKind},
+            updated_datetime = now()
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById">
+        delete from tbl_post where id = #{id}
+    </delete>
+
+    <select id="selectById" resultMap="postWithPlace">
+        select b.post_content,
+               <include refid="postColumns"/>
+        from tbl_post b
+                 join tbl_member m on m.id = b.member_id
+                 left join tbl_place p on p.id = b.place_id
+        where b.id = #{id}
+          and not b.post_hidden
+    </select>
+
+    <!-- 목록: 내용은 앞 120자만, 사진은 첫 장만 -->
+    <select id="selectList" resultMap="postWithPlace">
+        select left(b.post_content, 120) as post_content,
+               <include refid="postColumns"/>
+        from tbl_post b
+                 join tbl_member m on m.id = b.member_id
+                 left join tbl_place p on p.id = b.place_id
+        where not b.post_hidden
+        <if test="category != null">
+            and b.post_category = #{category}
+        </if>
+        <if test="beforeId != null and !popular">
+            and b.id &lt; #{beforeId}
+        </if>
+        <!-- 인기순: 좋아요 수가 같으면 최신 글 먼저 -->
+        <if test="beforeId != null and popular">
+            and ((select count(*) from tbl_post_like l where l.post_id = b.id), b.id)
+                &lt; ((select count(*) from tbl_post_like l where l.post_id = #{beforeId}), #{beforeId})
+        </if>
+        order by <if test="popular">like_count desc,</if> b.id desc
+        limit #{limit}
+    </select>
+
+    <!-- 회원 추천 장소: 추천한 회원 = 글쓴이 + 좋아요를 누른 회원 (union 이라 같은 회원은 한 번만) -->
+    <select id="selectRecommendedPlaces" resultType="com.app.yeoback_backend.dto.PostPlaceDTO">
+        with rec as (
+            select b.id as post_id, b.member_id, b.place_id, b.place_kind
+            from tbl_post b
+                     join tbl_place p on p.id = b.place_id
+            where b.post_category = 'place'
+              and not b.post_hidden
+              and p.place_lat between #{south} and #{north}
+              and p.place_lng between #{west} and #{east}
+        ),
+        fans as (
+            select place_id, member_id from rec
+            union
+            select r.place_id, l.member_id from rec r join tbl_post_like l on l.post_id = r.post_id
+        )
+        select p.id, p.google_place_id, p.kakao_place_id, p.place_name, p.place_address, p.place_lat, p.place_lng,
+               (select mode() within group (order by r.place_kind) from rec r where r.place_id = p.id) as place_kind,
+               count(*) as recommend_count
+        from fans f
+                 join tbl_place p on p.id = f.place_id
+        group by p.id
+        order by recommend_count desc, p.id desc
+        limit #{limit}
+    </select>
+
+    <!-- 사진 -->
+    <insert id="insertPostFile">
+        insert into tbl_file_post (id, post_id)
+        values (#{fileId}, #{postId})
+    </insert>
+
+    <select id="selectPhotoIds" resultType="long">
+        select id from tbl_file_post where post_id = #{postId} order by id
+    </select>
+
+    <select id="selectFiles" resultType="com.app.yeoback_backend.dto.FileDTO">
+        select f.id, f.original_name, f.file_name, f.file_path, f.file_size, f.created_datetime
+        from tbl_file_post fp
+                 join tbl_file f on f.id = fp.id
+        where fp.post_id = #{postId}
+        order by f.id
+    </select>
+
+    <select id="selectPostIdByFileId" resultType="long">
+        select post_id from tbl_file_post where id = #{fileId}
+    </select>
+
+    <delete id="deletePostFile">
+        delete from tbl_file_post where id = #{fileId}
+    </delete>
+</mapper>

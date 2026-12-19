@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.app.yeoback_backend.mapper.PostReactionMapper">
+
+    <!-- 좋아요 -->
+    <insert id="insertLike">
+        insert into tbl_post_like (post_id, member_id)
+        values (#{postId}, #{memberId})
+        on conflict do nothing
+    </insert>
+
+    <delete id="deleteLike">
+        delete from tbl_post_like where post_id = #{postId} and member_id = #{memberId}
+    </delete>
+
+    <select id="countLikes" resultType="int">
+        select count(*) from tbl_post_like where post_id = #{postId}
+    </select>
+
+    <!-- 댓글 -->
+    <sql id="commentSelect">
+        select c.id, c.post_id, c.member_id, c.comment_content, c.created_datetime,
+               coalesce(m.member_alias, '여행자') as member_alias,
+               (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = m.id) as avatar_url
+        from tbl_post_comment c
+                 join tbl_member m on m.id = c.member_id
+        where not c.comment_hidden
+    </sql>
+
+    <insert id="insertComment" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+        insert into tbl_post_comment (post_id, member_id, comment_content)
+        values (#{postId}, #{memberId}, #{commentContent})
+    </insert>
+
+    <select id="selectComment" resultType="com.app.yeoback_backend.dto.PostCommentDTO">
+        <include refid="commentSelect"/>
+          and c.id = #{id}
+    </select>
+
+    <select id="selectComments" resultType="com.app.yeoback_backend.dto.PostCommentDTO">
+        <include refid="commentSelect"/>
+          and c.post_id = #{postId}
+        <if test="afterId != null">
+          and c.id &gt; #{afterId}
+        </if>
+        order by c.id
+        limit #{limit}
+    </select>
+
+    <update id="updateComment">
+        update tbl_post_comment set comment_content = #{content} where id = #{id}
+    </update>
+
+    <delete id="deleteComment">
+        delete from tbl_post_comment where id = #{id}
+    </delete>
+
+    <!-- 신고 대상이 글이면 comment_id 는 null -->
+    <sql id="sameTarget">
+        post_id = #{postId}
+        <choose>
+            <when test="commentId == null">and comment_id is null</when>
+            <otherwise>and comment_id = #{commentId}</otherwise>
+        </choose>
+    </sql>
+
+    <insert id="insertReport">
+        insert into tbl_post_report (reporter_id, post_id, comment_id, report_reason, report_content)
+        values (#{reporterId}, #{postId}, #{commentId}, #{reportReason}, #{reportContent})
+        on conflict do nothing
+    </insert>
+
+    <select id="lockPost" resultType="long">
+        select id from tbl_post where id = #{postId} for update
+    </select>
+
+    <select id="countReports" resultType="int">
+        select count(*) from tbl_post_report
+        where <include refid="sameTarget"/>
+          and report_status &lt;&gt; 'reject'
+    </select>
+
+    <update id="updatePostHidden">
+        update tbl_post set post_hidden = #{hidden} where id = #{postId}
+    </update>
+
+    <update id="updateCommentHidden">
+        update tbl_post_comment set comment_hidden = #{hidden} where id = #{commentId}
+    </update>
+
+    <!-- 관리자: 신고와 신고 대상 (숨긴 글 · 댓글도 보인다) -->
+    <sql id="reportSelect">
+        select r.id, r.reporter_id, r.post_id, r.comment_id, r.report_reason, r.report_content,
+               r.report_status, r.created_datetime,
+               coalesce(rm.member_alias, '여행자') as reporter_alias,
+               b.post_title,
+               coalesce(c.member_id, b.member_id) as target_member_id,
+               coalesce(tm.member_alias, '여행자') as target_alias,
+               coalesce(c.comment_content, b.post_content) as target_content,
+               coalesce(c.comment_hidden, b.post_hidden) as target_hidden
+        from tbl_post_report r
+                 join tbl_post b on b.id = r.post_id
+                 left join tbl_post_comment c on c.id = r.comment_id
+                 join tbl_member rm on rm.id = r.reporter_id
+                 join tbl_member tm on tm.id = coalesce(c.member_id, b.member_id)
+    </sql>
+
+    <select id="selectReport" resultType="com.app.yeoback_backend.dto.PostReportDTO">
+        <include refid="reportSelect"/>
+        where r.id = #{id}
+    </select>
+
+    <select id="selectReports" resultType="com.app.yeoback_backend.dto.PostReportDTO">
+        <include refid="reportSelect"/>
+        where r.report_status = #{status}::report_status
+        <if test="beforeId != null">
+            and r.id &lt; #{beforeId}
+        </if>
+        order by r.id desc
+        limit #{limit}
+    </select>
+
+    <update id="updateReportStatus">
+        update tbl_post_report
+        set report_status = #{status}::report_status,
+            updated_datetime = now()
+        where <include refid="sameTarget"/>
+    </update>
+</mapper>

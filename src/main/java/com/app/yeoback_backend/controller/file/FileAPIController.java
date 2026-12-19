@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * 저장된 이미지 보여 주기: GET /api/files/{id}
  * 프로필 사진은 다른 회원도 보는 이미지라 로그인 없이 열린다 (SecurityConfig permitAll).
+ * 수첩 사진은 본인만 보는 것이라 여기서는 열리지 않는다 (404) → GET /api/notes/photos/{id}
  * 파일 이름은 UUID 이고 사진을 바꾸면 id 도 바뀌므로 브라우저가 오래 캐시해도 된다.
  */
 @RestController
@@ -32,7 +33,7 @@ public class FileAPIController {
 
     @GetMapping("/{id}")
     public ResponseEntity<Resource> getFile(@PathVariable Long id) {
-        FileDTO file = fileMapper.selectById(id).orElse(null);
+        FileDTO file = fileMapper.selectPublicById(id).orElse(null);
         if (file == null) return ResponseEntity.notFound().build();
 
         Path path = fileStorageService.pathOf(file);

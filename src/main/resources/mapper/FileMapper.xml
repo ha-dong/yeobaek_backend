@@ -13,6 +13,14 @@
         where id = #{id}
     </select>
 
+    <!-- 공개 주소(/api/files)용: 수첩 사진은 본인만 보므로 뺀다 (/api/notes/photos 로만 열림) -->
+    <select id="selectPublicById" resultType="FileDTO">
+        select f.id, f.original_name, f.file_name, f.file_path, f.file_size, f.created_datetime
+        from tbl_file f
+        where f.id = #{id}
+          and not exists (select 1 from tbl_file_note fn where fn.id = f.id)
+    </select>
+
     <delete id="deleteById">
         delete from tbl_file where id = #{id}
     </delete>

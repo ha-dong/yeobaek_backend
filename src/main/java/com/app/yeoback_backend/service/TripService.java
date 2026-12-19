@@ -24,8 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -56,7 +58,7 @@ public class TripService {
         Long tripId = tripDTO.getId();
 
         // 2. 동행 저장
-        saveCompanions(tripId, tripDTO.getCompanions());
+        saveCompanions(tripId, memberId, tripDTO.getCompanions(), List.of());
 
         // 3. 일차 저장 (화면에서 안 보냈으면 출발일~도착일로 자동 생성)
         List<TripDayDTO> days = tripDTO.getDays();
@@ -113,8 +115,9 @@ public class TripService {
         }
         tripDAO.update(tripDTO);
 
+        List<TripCompanionDTO> beforeCompanions = tripCompanionDAO.findAllByTripId(tripDTO.getId());
         tripCompanionDAO.deleteAllByTripId(tripDTO.getId());
-        saveCompanions(tripDTO.getId(), tripDTO.getCompanions());
+        saveCompanions(tripDTO.getId(), memberId, tripDTO.getCompanions(), beforeCompanions);
 
         syncDays(tripDTO.getId(), tripDTO.getTripStartDate(), tripDTO.getTripEndDate());
     }
@@ -273,8 +276,13 @@ public class TripService {
         schedule.setPlaceId(place.getId());
     }
 
-    // 동행 저장
-    private void saveCompanions(Long tripId, List<TripCompanionDTO> companions) {
+    // 동행 저장. before: 고치기 전 동행 (이미 있던 회원은 초대 상태를 그대로 잇는다)
+    private void saveCompanions(Long tripId, Long ownerId, List<TripCompanionDTO> companions, List<TripCompanionDTO> before) {
+        Map<Long, TripCompanionDTO> beforeMembers = new HashMap<>();
+        for (TripCompanionDTO companion : before) {
+            if (companion.getMemberId() != null) beforeMembers.put(companion.getMemberId(), companion);
+        }
+        Set<Long> added = new HashSet<>();
         for (TripCompanionDTO companion : nullToEmpty(companions)) {
             companion.setTripId(tripId);
             // 관계 드롭다운의 '선택 안 함' · 빈 값은 저장하지 않는다
@@ -283,8 +291,7 @@ public class TripService {
                 companion.setCompanionRelation(null);
             }
             if (companion.getMemberId() != null) {
-                // 회원 동행: 처음엔 초대 대기 (수락 · 거절은 초대 기능에서 바꾼다)
-                if (companion.getCompanionStatus() == null) companion.setCompanionStatus(CompanionStatus.PENDING);
+                setMemberCompanion(companion, ownerId, beforeMembers.get(companion.getMemberId()), added);
             } else {
                 // 비회원 동행: 초대 상태 없음, 이름은 필수
                 companion.setCompanionStatus(null);
@@ -294,6 +301,26 @@ public class TripService {
             }
             tripCompanionDAO.save(companion);
         }
+    }
+
+    // 회원 동행: 이름은 닉네임, 초대 상태는 화면이 보낸 값을 믿지 않고 서버가 정한다 (처음엔 대기)
+    private void setMemberCompanion(TripCompanionDTO companion, Long ownerId, TripCompanionDTO before, Set<Long> added) {
+        Long memberId = companion.getMemberId();
+        if (memberId.equals(ownerId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "나는 이미 인원에 들어 있어요.");
+        }
+        if (!added.add(memberId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "같은 회원을 두 번 넣을 수 없어요.");
+        }
+        if (before != null) {
+            // 이미 있던 동행은 그 사이 탈퇴했어도 여행을 고칠 수 있게 다시 확인하지 않는다
+            companion.setCompanionName(before.getCompanionName());
+            companion.setCompanionStatus(before.getCompanionStatus());
+            return;
+        }
+        companion.setCompanionName(tripCompanionDAO.findActiveMemberAlias(memberId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "함께 갈 회원을 찾을 수 없어요.")));
+        companion.setCompanionStatus(CompanionStatus.PENDING);
     }
 
     // 출발일 ~ 도착일로 일차 만들기 (11.09~11.11 → 11.09, 11.10, 11.11)
