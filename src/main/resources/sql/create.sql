@@ -15,6 +15,7 @@ create type report_status as enum ('pending', 'done', 'reject'); -- 신고 처�
 create type destination_type as enum ('city', 'country'); -- 목적지 타입 (도시, 국가)
 create type trip_category as enum ('domestic', 'overseas'); -- 여행 카테고리 (국내, 해외)
 create type trip_status as enum ('write', 'save', 'finish'); -- 여행 상태 (작성 중, 임시 저장, 완료)
+create type post_category as enum ('talk', 'place'); -- 자유게시판 글 분류 (잡담, 장소 추천)
 
 
 
@@ -305,18 +306,32 @@ create table tbl_schedule (
 );
 
 -- 수첩 하루 기록 (tbl_trip_day, tbl_member 참조)
+--  여행이 끝나 수첩에 저장될 때 날짜마다 한 줄씩 만든다 (NoteService). 회원마다 하루에 한 줄
 create table tbl_trip_note (
                                id bigint generated always as identity primary key,
                                trip_day_id bigint not null,
                                member_id bigint not null,
-                               note_title varchar(255) not null,
-                               note_sentence varchar(255),
+                               note_title varchar(255) not null,               -- 그날 제목 (없으면 "부산의 2일차")
+                               note_sentence varchar(255),                     -- 오늘의 한 문장 (화면은 120자까지)
                                created_datetime timestamp default now(),
                                updated_datetime timestamp default now(),
                                constraint fk_note_trip_day foreign key (trip_day_id)
                                    references tbl_trip_day(id),
                                constraint fk_note_member foreign key (member_id)
-                                   references tbl_member(id)
+                                   references tbl_member(id),
+                               constraint uq_note_day_member unique (trip_day_id, member_id)
+);
+
+-- 수첩 방문 기록: 그날 일정 중 다녀온 곳 (tbl_trip_note, tbl_schedule 참조)
+create table tbl_trip_note_visit (
+                                     note_id bigint not null,
+                                     schedule_id bigint not null,
+                                     created_datetime timestamp default now(),
+                                     primary key (note_id, schedule_id),
+                                     constraint fk_visit_note foreign key (note_id)
+                                         references tbl_trip_note(id) on delete cascade,
+                                     constraint fk_visit_schedule foreign key (schedule_id)
+                                         references tbl_schedule(id) on delete cascade
 );
 
 -- 동행 인원 정보 (tbl_trip, tbl_member 참조)
@@ -341,6 +356,77 @@ create table tbl_trip_companion (
 --------------------------------------------------
 -- 6. 시스템 관리 및 기타 테이블
 --------------------------------------------------
+
+-- 자유게시판 글 (tbl_member, tbl_place 참조). 장소 · 사진은 선택
+create table tbl_post (
+                          id bigint generated always as identity primary key,
+                          member_id bigint not null,
+                          post_category post_category not null,           -- talk: 잡담 / place: 장소 추천
+                          post_title varchar(60) not null,
+                          post_content varchar(2000) not null,
+                          place_id bigint,                                -- 붙인 장소 (없으면 null)
+                          place_kind varchar(10),                         -- 장소 종류 (AI 추천 점수에 쓰는 PlaceScorer.PlaceKind 와 같은 값)
+                          post_hidden boolean not null default false,     -- 신고로 숨긴 글
+                          created_datetime timestamp default now(),
+                          updated_datetime timestamp default now(),
+                          constraint fk_post_member foreign key (member_id)
+                              references tbl_member(id),
+                          constraint fk_post_place foreign key (place_id)
+                              references tbl_place(id),
+                          constraint ck_post_place_kind check (place_kind in ('meal', 'cafe', 'sight', 'culture', 'shopping', 'other')),
+                          constraint ck_post_place check ((place_id is null) = (place_kind is null))
+);
+create index idx_post_place on tbl_post (place_id) where place_id is not null; -- 장소별 추천 글 찾기
+
+-- 게시판 좋아요 (tbl_post, tbl_member 참조). 한 회원이 글마다 한 번
+create table tbl_post_like (
+                               post_id bigint not null,
+                               member_id bigint not null,
+                               created_datetime timestamp default now(),
+                               constraint pk_post_like primary key (post_id, member_id),
+                               constraint fk_post_like_post foreign key (post_id)
+                                   references tbl_post(id) on delete cascade,
+                               constraint fk_post_like_member foreign key (member_id)
+                                   references tbl_member(id) on delete cascade
+);
+
+-- 게시판 댓글 (tbl_post, tbl_member 참조)
+create table tbl_post_comment (
+                                  id bigint generated always as identity primary key,
+                                  post_id bigint not null,
+                                  member_id bigint not null,
+                                  comment_content varchar(500) not null,
+                                  comment_hidden boolean not null default false, -- 신고로 숨긴 댓글
+                                  created_datetime timestamp default now(),
+                                  constraint fk_post_comment_post foreign key (post_id)
+                                      references tbl_post(id) on delete cascade,
+                                  constraint fk_post_comment_member foreign key (member_id)
+                                      references tbl_member(id)
+);
+create index idx_post_comment on tbl_post_comment (post_id, id);
+
+-- 게시판 글 · 댓글 신고 (tbl_post, tbl_post_comment, tbl_member 참조). 회원 신고는 tbl_report
+create table tbl_post_report (
+                                 id bigint generated always as identity primary key,
+                                 reporter_id bigint not null,
+                                 post_id bigint not null,
+                                 comment_id bigint,                          -- 댓글 신고일 때만 (글 신고면 null)
+                                 report_reason varchar(20) not null,
+                                 report_content varchar(300),
+                                 report_status report_status not null default 'pending',
+                                 created_datetime timestamp default now(),
+                                 updated_datetime timestamp default now(),
+                                 constraint fk_post_report_reporter foreign key (reporter_id)
+                                     references tbl_member(id),
+                                 constraint fk_post_report_post foreign key (post_id)
+                                     references tbl_post(id) on delete cascade,
+                                 constraint fk_post_report_comment foreign key (comment_id)
+                                     references tbl_post_comment(id) on delete cascade,
+                                 constraint ck_post_report_reason check (report_reason in ('spam', 'abuse', 'sexual', 'privacy', 'fake', 'other'))
+);
+-- 같은 글 · 댓글은 한 회원이 한 번만 신고
+create unique index uq_post_report_post on tbl_post_report (post_id, reporter_id) where comment_id is null;
+create unique index uq_post_report_comment on tbl_post_report (comment_id, reporter_id) where comment_id is not null;
 
 -- 신고 (tbl_member 참조)
 create table tbl_report (
@@ -392,6 +478,17 @@ create table tbl_file_together (
                                    constraint fk_file_together foreign key (together_id)
                                        references tbl_get_together(id)
 );
+
+-- 게시판 글 사진 (tbl_file, tbl_post 참조)
+create table tbl_file_post (
+                               id bigint not null primary key,
+                               post_id bigint not null,
+                               constraint fk_file_post_file foreign key (id)
+                                   references tbl_file(id),
+                               constraint fk_file_post foreign key (post_id)
+                                   references tbl_post(id)
+);
+create index idx_file_post on tbl_file_post (post_id);
 
 -- 수첩 사진 (tbl_file, tbl_trip_note 참조)
 create table tbl_file_note (

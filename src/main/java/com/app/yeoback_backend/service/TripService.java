@@ -24,8 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -38,6 +40,7 @@ public class TripService {
     private final ScheduleDAO scheduleDAO;
     private final PlaceDAO placeDAO;
     private final DestinationDAO destinationDAO;
+    private final TripNoteService tripNoteService;
 
     // ===================== 여행 =====================
 
@@ -55,7 +58,7 @@ public class TripService {
         Long tripId = tripDTO.getId();
 
         // 2. 동행 저장
-        saveCompanions(tripId, tripDTO.getCompanions());
+        saveCompanions(tripId, memberId, tripDTO.getCompanions(), List.of());
 
         // 3. 일차 저장 (화면에서 안 보냈으면 출발일~도착일로 자동 생성)
         List<TripDayDTO> days = tripDTO.getDays();
@@ -103,15 +106,18 @@ public class TripService {
     //  일정은 일정 API(schedule/add · update · delete)로 따로 저장한다 (자동 저장)
     public void updateTrip(TripDTO tripDTO, Long memberId) {
         TripDTO before = findMyTrip(tripDTO.getId(), memberId);
+        checkEditable(before);
         tripDTO.setMemberId(memberId);
         checkTrip(tripDTO);
-        if (tripDTO.getTripStatus() == null) {
+        // 완료(finish)는 수첩에 저장할 때만 바뀐다 (TripNoteService) → 화면이 보낸 finish 는 무시
+        if (tripDTO.getTripStatus() == null || tripDTO.getTripStatus() == TripStatus.FINISH) {
             tripDTO.setTripStatus(before.getTripStatus());
         }
         tripDAO.update(tripDTO);
 
+        List<TripCompanionDTO> beforeCompanions = tripCompanionDAO.findAllByTripId(tripDTO.getId());
         tripCompanionDAO.deleteAllByTripId(tripDTO.getId());
-        saveCompanions(tripDTO.getId(), tripDTO.getCompanions());
+        saveCompanions(tripDTO.getId(), memberId, tripDTO.getCompanions(), beforeCompanions);
 
         syncDays(tripDTO.getId(), tripDTO.getTripStartDate(), tripDTO.getTripEndDate());
     }
@@ -164,6 +170,7 @@ public class TripService {
     // 여행 삭제 (저장의 반대 순서: 일정 → 일차 → 동행 → 여행)
     public void deleteTrip(Long id, Long memberId) {
         findMyTrip(id, memberId);
+        tripNoteService.deleteAllForTrip(id); // 수첩 칸 · 방문 기록 · 사진 먼저 (일차를 참조하므로)
         scheduleDAO.deleteAllByTripId(id);
         tripDayDAO.deleteAllByTripId(id);
         tripCompanionDAO.deleteAllByTripId(id);
@@ -176,7 +183,7 @@ public class TripService {
     public void updateDay(TripDayDTO tripDayDTO, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayDTO.getId())
                 .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
-        findMyTrip(day.getTripId(), memberId);
+        checkEditable(findMyTrip(day.getTripId(), memberId));
         tripDayDAO.update(tripDayDTO);
     }
 
@@ -191,7 +198,7 @@ public class TripService {
 
     // 일정 추가
     public ScheduleDTO addSchedule(ScheduleDTO scheduleDTO, Long memberId) {
-        checkMyDay(scheduleDTO.getTripDayId(), memberId);
+        checkEditable(checkMyDay(scheduleDTO.getTripDayId(), memberId));
         scheduleDTO.setMemberId(memberId);
         savePlace(scheduleDTO);
         scheduleDAO.save(scheduleDTO);
@@ -202,7 +209,7 @@ public class TripService {
     public void updateSchedule(ScheduleDTO scheduleDTO, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(scheduleDTO.getId())
                 .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
-        checkMyDay(schedule.getTripDayId(), memberId);
+        checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         // 장소를 새로 골랐으면 찾거나 저장해서 연결 (장소를 지웠으면 placeId 가 null 로 온다)
         savePlace(scheduleDTO);
         scheduleDAO.update(scheduleDTO);
@@ -212,7 +219,7 @@ public class TripService {
     public void deleteSchedule(Long id, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
-        checkMyDay(schedule.getTripDayId(), memberId);
+        checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         scheduleDAO.delete(id);
     }
 
@@ -235,11 +242,18 @@ public class TripService {
         return tripDTO;
     }
 
-    // 일차가 내 여행에 속하는지 확인
-    private void checkMyDay(Long tripDayId, Long memberId) {
+    // 일차가 내 여행에 속하는지 확인 → 그 여행
+    private TripDTO checkMyDay(Long tripDayId, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayId)
                 .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
-        findMyTrip(day.getTripId(), memberId);
+        return findMyTrip(day.getTripId(), memberId);
+    }
+
+    // 수첩에 저장된(완료) 여행은 일정을 고칠 수 없다 — 수첩이 일정을 그대로 참조하기 때문
+    private void checkEditable(TripDTO trip) {
+        if (trip.getTripStatus() == TripStatus.FINISH) {
+            throw new ApiException(HttpStatus.CONFLICT, "finished", "수첩에 저장된 여행은 고칠 수 없어요.");
+        }
     }
 
     // 일정의 장소 저장 (이미 저장된 장소면 그 id 사용, 없으면 새로 저장) 후 placeId 연결
@@ -262,8 +276,13 @@ public class TripService {
         schedule.setPlaceId(place.getId());
     }
 
-    // 동행 저장
-    private void saveCompanions(Long tripId, List<TripCompanionDTO> companions) {
+    // 동행 저장. before: 고치기 전 동행 (이미 있던 회원은 초대 상태를 그대로 잇는다)
+    private void saveCompanions(Long tripId, Long ownerId, List<TripCompanionDTO> companions, List<TripCompanionDTO> before) {
+        Map<Long, TripCompanionDTO> beforeMembers = new HashMap<>();
+        for (TripCompanionDTO companion : before) {
+            if (companion.getMemberId() != null) beforeMembers.put(companion.getMemberId(), companion);
+        }
+        Set<Long> added = new HashSet<>();
         for (TripCompanionDTO companion : nullToEmpty(companions)) {
             companion.setTripId(tripId);
             // 관계 드롭다운의 '선택 안 함' · 빈 값은 저장하지 않는다
@@ -272,8 +291,7 @@ public class TripService {
                 companion.setCompanionRelation(null);
             }
             if (companion.getMemberId() != null) {
-                // 회원 동행: 처음엔 초대 대기 (수락 · 거절은 초대 기능에서 바꾼다)
-                if (companion.getCompanionStatus() == null) companion.setCompanionStatus(CompanionStatus.PENDING);
+                setMemberCompanion(companion, ownerId, beforeMembers.get(companion.getMemberId()), added);
             } else {
                 // 비회원 동행: 초대 상태 없음, 이름은 필수
                 companion.setCompanionStatus(null);
@@ -283,6 +301,26 @@ public class TripService {
             }
             tripCompanionDAO.save(companion);
         }
+    }
+
+    // 회원 동행: 이름은 닉네임, 초대 상태는 화면이 보낸 값을 믿지 않고 서버가 정한다 (처음엔 대기)
+    private void setMemberCompanion(TripCompanionDTO companion, Long ownerId, TripCompanionDTO before, Set<Long> added) {
+        Long memberId = companion.getMemberId();
+        if (memberId.equals(ownerId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "나는 이미 인원에 들어 있어요.");
+        }
+        if (!added.add(memberId)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "invalid", "같은 회원을 두 번 넣을 수 없어요.");
+        }
+        if (before != null) {
+            // 이미 있던 동행은 그 사이 탈퇴했어도 여행을 고칠 수 있게 다시 확인하지 않는다
+            companion.setCompanionName(before.getCompanionName());
+            companion.setCompanionStatus(before.getCompanionStatus());
+            return;
+        }
+        companion.setCompanionName(tripCompanionDAO.findActiveMemberAlias(memberId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "함께 갈 회원을 찾을 수 없어요.")));
+        companion.setCompanionStatus(CompanionStatus.PENDING);
     }
 
     // 출발일 ~ 도착일로 일차 만들기 (11.09~11.11 → 11.09, 11.10, 11.11)

@@ -12,6 +12,8 @@ public interface FileMapper {
     // 파일 정보 저장 (id 생성)
     void insert(FileDTO file);
     Optional<FileDTO> selectById(Long id);
+    // 누구나 볼 수 있는 파일만 (수첩 사진은 빠짐) → GET /api/files/{id}
+    Optional<FileDTO> selectPublicById(Long id);
     void deleteById(Long id);
 
     // 회원 프로필 이미지 (tbl_file_member)

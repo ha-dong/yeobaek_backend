@@ -47,6 +47,7 @@ public class RecommendDTO implements Serializable {
         private Integer reviewCount;               // 리뷰 수 (구글만)
         private Boolean openConfirmed;             // 영업시간 확인 여부 (null: 모름)
         private Double score;                      // 점수 (0~1)
+        private int recommendCount;                // 자유게시판에서 추천한 여백 회원 수 (없으면 0)
         private boolean ai;                        // AI 가 고른 곳인지 (false: 점수 순으로 더한 곳 · 기본 문장)
     }
 }

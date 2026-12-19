@@ -13,17 +13,64 @@
         values (#{tripId}, #{memberId}, #{companionName}, #{companionContact}, #{companionRelation}, #{companionStatus})
     </insert>
 
-    <!-- 여행의 동행 목록 -->
+    <!-- 여행의 동행 목록 (회원은 지금 닉네임으로 보여 준다) -->
     <select id="selectAllByTripId" resultType="com.app.yeoback_backend.dto.TripCompanionDTO">
-        select id, trip_id, member_id,
-               companion_name,
-               companion_contact,
-               companion_relation,
-               companion_status
-        from tbl_trip_companion
-        where trip_id = #{tripId}
-        order by id
+        select c.id, c.trip_id, c.member_id,
+               coalesce(m.member_alias, c.companion_name, '여백 회원') as companion_name,
+               c.companion_contact,
+               c.companion_relation,
+               c.companion_status
+        from tbl_trip_companion c
+                 left join tbl_member m on m.id = c.member_id
+        where c.trip_id = #{tripId}
+        order by c.id
     </select>
+
+    <!-- 동행으로 넣을 회원의 닉네임 (활동 중인 회원만) -->
+    <select id="selectActiveMemberAlias" resultType="string">
+        select coalesce(member_alias, '여백 회원')
+        from tbl_member
+        where id = #{memberId}
+          and member_status = 'ACTIVE'
+    </select>
+
+    <!-- 내가 동행으로 들어간 여행. 받은 초대(pending)는 이미 끝난 여행을 뺀다 -->
+    <select id="selectShared" resultType="com.app.yeoback_backend.dto.SharedTripDTO">
+        select t.id as trip_id,
+               t.trip_title,
+               t.destination_id,
+               t.trip_start_date::date as trip_start_date,
+               t.trip_end_date::date as trip_end_date,
+               o.id as owner_id,
+               coalesce(o.member_alias, '여백 회원') as owner_alias,
+               (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = o.id) as owner_avatar_url,
+               1 + (select count(*) from tbl_trip_companion x
+                    where x.trip_id = t.id
+                      and x.companion_status is distinct from 'reject') as people_count
+        from tbl_trip_companion c
+                 join tbl_trip t on t.id = c.trip_id
+                 join tbl_member o on o.id = t.member_id
+        where c.member_id = #{memberId}
+          and c.companion_status = #{status}
+        <if test="status.value == 'pending'">
+          and t.trip_end_date::date &gt;= current_date
+        </if>
+        order by t.trip_start_date, t.id
+    </select>
+
+    <!-- 여행 줄 잠그기 -->
+    <select id="lockTrip" resultType="long">
+        select id from tbl_trip where id = #{tripId} for update
+    </select>
+
+    <!-- 초대 상태 바꾸기 -->
+    <update id="updateStatus">
+        update tbl_trip_companion
+        set companion_status = #{to}
+        where trip_id = #{tripId}
+          and member_id = #{memberId}
+          and companion_status = #{from}
+    </update>
 
     <!-- 여행의 동행 전체 삭제 -->
     <delete id="deleteAllByTripId">
