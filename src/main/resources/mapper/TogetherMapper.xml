@@ -11,11 +11,13 @@
         together_purpose, <!--식당/관광지 -->
         together_area, <!--가까운 곳/먼 곳 -->
         together_max_member,
+        together_tastes, <!-- //추가 모임 취향 (쉼표로 이음, 최대 5개) -->
         together_start_date,
         together_end_date)
         values (#{placeId, jdbcType=BIGINT}, #{placeName}, #{togetherTitle}, #{togetherContent}, <!--jdbcType=BIGINT : 장소 번호가 비어도(null) 숫자 칸으로 넣음 -->
         #{togetherPurpose}::together_purpose, #{togetherArea}::together_area,
         #{togetherMaxMember},
+        #{togetherTastes, jdbcType=VARCHAR}, <!-- //추가 안 골랐으면 null -->
         #{togetherStartDate}, <!-- () → 모임장이 고른 시작 시간 : 화면 "모이는 시간" 이 그대로 저장됨 -->
         #{togetherEndDate})   <!-- ()+2시간 → 고른 끝 시간 : 스케줄러가 이 시간이 지나면 ended 로 바꿈 -->
     </insert>
@@ -25,7 +27,7 @@
         select id,
         place_id, place_name, together_title,
         together_content, together_purpose,
-        together_area, together_max_member,
+        together_area, together_max_member, together_tastes, <!-- //추가 together_tastes -->
         together_start_date, together_end_date,
         together_status, created_datetime,
         updated_datetime, <!-- 아래에 계산해서 만드는 칸들이 이어져서 끝에 쉼표 -->
@@ -48,7 +50,7 @@
         select id,
         place_id, place_name, together_title,
         together_content, together_purpose,
-        together_area, together_max_member,
+        together_area, together_max_member, together_tastes, <!-- //추가 together_tastes -->
         together_start_date, together_end_date,
         together_status, created_datetime,
         updated_datetime, <!-- 아래에 계산해서 만드는 칸들이 이어져서 끝에 쉼표 -->
@@ -74,7 +76,7 @@
         g.id,
         g.place_id, g.place_name, g.together_title,
         g.together_content, g.together_purpose,
-        g.together_area, g.together_max_member,
+        g.together_area, g.together_max_member, g.together_tastes, <!-- //추가 together_tastes -->
         g.together_start_date, g.together_end_date,
         g.together_status, g.created_datetime,
         g.updated_datetime,
@@ -148,6 +150,7 @@
         set together_title = #{togetherTitle},
         together_content = #{togetherContent},
         together_max_member = #{togetherMaxMember},
+        together_tastes = #{togetherTastes, jdbcType=VARCHAR}, <!-- //추가 취향 고치기 -->
         together_area = #{togetherArea}::together_area,
         together_purpose = #{togetherPurpose}::together_purpose,
         place_id = #{placeId, jdbcType=BIGINT},     <!--지도 장소 번호도 고칠 수 있게 (비우면 null) -->
