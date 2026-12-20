@@ -45,6 +45,16 @@ public class ChatEventSender {
                 messagingTemplate.convertAndSendToUser(String.valueOf(id), EVENTS, event)));
     }
 
+    /** 모임 마감 채팅 막기: 모임 상태가 바뀌었다고 지금 참여자 전원에게 (모임장 · 참여자 모두) */
+    public void status(Long togetherId, String togetherStatus) {
+        ChatEventDTO event = ChatEventDTO.status(togetherId, togetherStatus);
+        List<Long> memberIds = togetherMemberDAO.findAllByTogetherId(togetherId).stream()
+                .map(TogetherMemberDTO::getMemberId)
+                .toList();
+        afterCommit(() -> memberIds.forEach(id -> // 상태 저장이 확정된 뒤에 배달
+                messagingTemplate.convertAndSendToUser(String.valueOf(id), EVENTS, event)));
+    }
+
     /** 보내기 실패를 보낸 사람에게만 */
     public void error(Long memberId, Long togetherId, String tempId, String reason, String error) {
         messagingTemplate.convertAndSendToUser(String.valueOf(memberId), ERRORS, // 보낸 사람 개인 함만

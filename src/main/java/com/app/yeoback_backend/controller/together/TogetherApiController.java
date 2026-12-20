@@ -58,6 +58,12 @@ public class TogetherApiController {
         return ResponseEntity.ok(togetherService.getWithoutPlace(userDetails.getId()));
     }
 
+    // 끝난 모임 수첩 저장: 내가 참여했던 끝난 모임 GET /api/together/ended → 수첩 그날의 "저장된 대화"
+    @GetMapping("/ended")
+    public ResponseEntity<List<TogetherDTO>> ended(@AuthenticationPrincipal CustomUserDetails userDetails) {
+        return ResponseEntity.ok(togetherService.getEnded(userDetails.getId()));
+    }
+
     // 모임 한 개 + 참여자: GET /api/together/3 (모임을 만든 뒤 열리는 상세 화면)
     //   @PathVariable: 주소의 {togetherId} 자리 숫자를 꺼냄. \\d+ = 숫자만 받겠다는 뜻
     @GetMapping("/{togetherId:\\d+}")

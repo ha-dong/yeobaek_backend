@@ -20,7 +20,8 @@ public class ChatMessageDTO { // 클래스 시작 = 서류 양식 이름
     private String senderAvatarUrl; // //추가 [알림] 보낸 사람 프로필 사진 (/api/files/{번호}), 없으면 null → 알림 배너 · 종 시트의 동그라미
     private String senderRole; // host(모임장) / member(참여자) / null(지금은 나간 사람)
     private String message; // 메시지 내용
-    private String messageType; // TEXT = 사람이 보낸 말, NOTICE = "OO님이 들어왔어요" 같은 안내
+    private String messageType; // TEXT = 사람이 보낸 말, NOTICE = "OO님이 들어왔어요" 같은 안내, IMAGE = 사진 (채팅 사진 추가)
+    private String imageUrl; // 채팅 사진 추가: 사진 메세지면 사진 주소 (/api/together/{모임번호}/chat/photos/{사진번호}), 아니면 null
     private LocalDateTime createdDatetime; // 보낸 시각 (DB 값 그대로, 시간대 표시 없음)
     private LocalDateTime updatedDatetime; // 메세지 수정 시각 (수정 안 했으면 null)
 

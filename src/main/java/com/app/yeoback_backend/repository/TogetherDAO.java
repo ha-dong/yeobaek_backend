@@ -54,7 +54,11 @@ public class TogetherDAO {
         togetherMapper.updateStatus(id, togetherStatus);
     }
     // 조용한 모임 끝내기
-    public void updateStatusToEnded() {
-        togetherMapper.updateStatusToEnded();
+    public List<Long> updateStatusToEnded() { // 모임 마감 채팅 막기: void → 끝낸 모임 번호들
+        return togetherMapper.updateStatusToEnded();
+    }
+
+    public List<TogetherDTO> findEndedByMember(Long viewerId, int limit) { // 끝난 모임 수첩 저장: 내가 참여했던 끝난 모임
+        return togetherMapper.selectEndedByMember(viewerId, limit);
     }
 }

@@ -2,6 +2,7 @@
 package com.app.yeoback_backend.repository; // 이 파일이 들어 있는 폴더(패키지) 이름
 
 import com.app.yeoback_backend.dto.ChatMessageDTO; // 메시지 한 개 양식
+import com.app.yeoback_backend.dto.FileDTO; // 채팅 사진 추가
 import com.app.yeoback_backend.mapper.ChatMapper; // SQL 창구
 import lombok.RequiredArgsConstructor; // final 칸을 채우는 생성자를 자동으로 만들어 줌 → Spring 이 ChatMapper 를 넣어 줌
 import org.springframework.stereotype.Repository; // Spring 에 "DB 담당" 이라고 등록
@@ -45,4 +46,12 @@ public class ChatDAO { // 클래스 시작
     public List<ChatMessageDTO> findVisibleMessages(Long togetherId, Long viewerId, Long after, int limit) { // 보는 사람이 볼 수 있는 메시지
         return chatMapper.selectVisibleMessages(togetherId, viewerId, after, limit); // 들어온 시각 이후 + after 번호 이후
     } // 메서드 끝
+
+    public void saveMessageFile(Long fileId, Long messageId) { // 채팅 사진 추가: 사진과 메세지 연결
+        chatMapper.insertMessageFile(fileId, messageId);
+    }
+
+    public Optional<FileDTO> findVisiblePhoto(Long togetherId, Long viewerId, Long fileId) { // 채팅 사진 추가: 볼 수 있는 사진 (없으면 빈 상자)
+        return chatMapper.selectVisiblePhoto(togetherId, viewerId, fileId);
+    }
 } // 클래스 끝
