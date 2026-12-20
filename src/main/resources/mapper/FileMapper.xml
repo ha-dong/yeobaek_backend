@@ -19,6 +19,7 @@
         from tbl_file f
         where f.id = #{id}
           and not exists (select 1 from tbl_file_note fn where fn.id = f.id)
+          and not exists (select 1 from tbl_file_chat fc where fc.id = f.id) <!-- 채팅 사진 추가: 채팅 사진은 참여자만 → /api/together/{번호}/chat/photos 로만 열림 -->
     </select>
 
     <delete id="deleteById">

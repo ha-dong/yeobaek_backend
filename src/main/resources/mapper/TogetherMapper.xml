@@ -169,12 +169,26 @@
         where id = #{id}
     </update>
 
-    <update id="updateStatusToEnded"> <!-- //TogetherScheduler → TogetherService.endFinished 가 부름 (없어서 BindingException 이 나던 SQL) -->
+    <!-- 모임 마감 채팅 막기: update → select (returning id 로 방금 끝낸 모임 번호를 돌려받아 대화방에 알림) -->
+    <select id="updateStatusToEnded" resultType="long" flushCache="true" useCache="false"> <!-- //TogetherScheduler → TogetherService.endFinished 가 부름 (없어서 BindingException 이 나던 SQL) -->
         update tbl_get_together
         set together_status = 'ended', <!-- 끝난 모임으로 → 목록에서 빠지고 대화는 읽기만 -->
         updated_datetime = now()
         where together_status in ('open', 'close')
           and together_end_date &lt; now() <!-- 끝나는 시간이 지난 모임만 (&lt; = XML 에서 < 쓰는 법) -->
-    </update>
+        returning id <!-- 모임 마감 채팅 막기: 바꾼 모임 번호들 -->
+    </select>
+
+    <!-- 끝난 모임 수첩 저장: 내가 참여했던(지금도 명단에 있는) 끝난 모임, 최근 것부터 → 수첩 그날의 "저장된 대화" -->
+    <select id="selectEndedByMember" resultType="com.app.yeoback_backend.dto.TogetherDTO">
+        select <include refid="mapColumns"/>
+        from tbl_get_together g
+        where g.together_status = 'ended'
+          and exists(select 1 from tbl_together_member tm
+                      where tm.together_id = g.id
+                        and tm.member_id = #{viewerId}) <!-- 나간 모임은 대화도 못 보므로 뺌 -->
+        order by g.together_start_date desc, g.id desc
+        limit #{limit}
+    </select>
 
 </mapper>

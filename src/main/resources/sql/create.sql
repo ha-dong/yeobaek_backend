@@ -184,7 +184,7 @@ create table tbl_get_together (
                                   together_purpose together_purpose default 'spot',     -- (장소/관광: SPOT, 식사: MEAL)
                                   together_area together_area default 'near',           -- (근처: NEAR, 기타: OTHER)
                                   together_max_member int not null,
-                                  together_tastes varchar(255),                         -- //추가 모임 여행 취향 (쉼표로 이음, 최대 5개, 예: '힐링,디저트')
+                                  together_tastes varchar(255),                         -- 모임 여행 취향 (쉼표로 이음, 취향 3개 + 키워드 2개까지, 예: '힐링,디저트,여유로운')
                                   together_start_date timestamp not null,
                                   together_end_date timestamp not null,
                                   together_status together_status default 'open',
@@ -501,30 +501,64 @@ create table tbl_file_note (
                                    references tbl_trip_note(id)
 );
 
+-- 채팅 사진 (tbl_file, tbl_chat_message 참조) // 채팅 사진 추가
+create table tbl_file_chat (
+                               id bigint not null primary key,          -- 사진 번호 (tbl_file.id 와 같음)
+                               message_id bigint not null,              -- 이 사진을 담은 메세지 (tbl_chat_message.id)
+                               constraint fk_file_chat_file foreign key (id)
+                                   references tbl_file(id),
+                               constraint fk_file_chat_message foreign key (message_id)
+                                   references tbl_chat_message(id)
+);
+create index idx_file_chat_message on tbl_file_chat (message_id);
+
 --------------------------------------------------
--- 8. 기초 데이터 (프론트 worldStore 의 TASTE_OPTIONS · KEYWORD_OPTIONS 와 같은 순서)
+-- 8. 기초 데이터
 --------------------------------------------------
 
--- 여행 취향
+-- 여행 취향 · 여행 키워드 (모임 취향 13개와 같은 값)
+--  프론트 lib/tastes.ts (TASTE_ACTIVITIES · TASTE_MOODS) · 백엔드 TogetherService.TASTES 와 같은 값, 같은 순서
+--  회원 · 모임 모두 취향 3개 · 키워드 2개까지 고름 (화면에서 막음)
 insert into tbl_preference (preference_name) values
-                                                 ('힐링'), ('풍경'), ('식도락'), ('디저트'), ('물멍'), ('로컬'), ('카페'), ('쇼핑'), ('휴양'), ('캠핑'), ('축제'), ('가성비'),
-                                                 ('어드벤처'), ('팝업'), ('공연'), ('호캉스'), ('자연'), ('사진'), ('기념품'), ('숙소'), ('가족'), ('커플'), ('친구'), ('나홀로');
+                                                 ('힐링'), ('풍경'), ('자연'), ('먹거리'), ('디저트'), ('쇼핑'), ('로컬'), ('활동'), ('캠핑');
 
--- 여행 키워드
+-- 화면 이름: 여유로운 → 여유, 무계획의 → 즉흥, 계획적인 → 계획 (DB 에는 왼쪽 값 그대로)
 insert into tbl_vibe (vibe_name) values
-                                     ('평온한'), ('계획적인'), ('평화로운'), ('활발한'), ('여유로운'), ('재밌는'), ('무계획의'), ('회복되는'), ('조용한'),
-                                     ('나즈막한'), ('체계적인'), ('가벼운'), ('로컬적인'), ('활기찬'), ('체험하는');
+                                     ('여유로운'), ('활기찬'), ('무계획의'), ('계획적인');
 
 -- 여행지 기본 데이터
 --  해외 여행 = 나라 (country), 국내 여행 = 도시 (city, 나라 코드 KR). 출발지는 나라만 고른다.
 --  프론트는 GET /api/destinations 로 받아서 쓰므로 id 순서에 기대지 않는다.
 insert into tbl_destination (destination_name, destination_code, destination_type) values
-    ('대한민국', 'KR', 'country'), ('일본', 'JP', 'country'), ('베트남', 'VN', 'country'), ('대만', 'TW', 'country'),
-    ('태국', 'TH', 'country'), ('프랑스', 'FR', 'country'), ('미국', 'US', 'country'), ('중국', 'CN', 'country'),
-    ('기타', 'ZZ', 'country');  -- 출발지 '기타' (ZZ: 정해지지 않은 나라)
+                                                                                       ('대한민국', 'KR', 'country'), ('일본', 'JP', 'country'), ('베트남', 'VN', 'country'), ('대만', 'TW', 'country'),
+                                                                                       ('태국', 'TH', 'country'), ('프랑스', 'FR', 'country'), ('미국', 'US', 'country'), ('중국', 'CN', 'country'),
+                                                                                       ('기타', 'ZZ', 'country');  -- 출발지 '기타' (ZZ: 정해지지 않은 나라)
 
 insert into tbl_destination (destination_name, destination_code, destination_type) values
-    ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
-    ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
+                                                                                       ('서울', 'KR', 'city'), ('부산', 'KR', 'city'), ('제주', 'KR', 'city'), ('강릉', 'KR', 'city'),
+                                                                                       ('경주', 'KR', 'city'), ('여수', 'KR', 'city');
+
+
+--------------------------------------------------
+-- 9. 예전 DB 업데이트 (예전 create.sql 로 만든 DB 는 이 칸만 골라 실행)
+--  새 DB 는 위에 이미 다 있어서 같이 실행돼도 아무것도 안 바뀜 (if not exists) · 여러 번 실행해도 같음
+--  예전 add_together_tastes.sql · add_chat_message_edit.sql · add_chat_photo.sql 을 합침
+--  취향 13개로 맞추기는 회원이 고른 값을 옮기고 지워서 unify_tastes.sql 로 따로 둠
+--------------------------------------------------
+
+-- 모임 여행 취향 칸
 alter table tbl_get_together add column if not exists together_tastes varchar(255);
-alter table tbl_chat_message add column if not exists updated_datetime timestamp; -- 메세지 수정 추가 (기존 DB 용)
+
+-- 메세지 수정 시각
+alter table tbl_chat_message add column if not exists updated_datetime timestamp;
+
+-- 채팅 사진
+create table if not exists tbl_file_chat (
+                                             id bigint not null primary key,
+                                             message_id bigint not null,
+                                             constraint fk_file_chat_file foreign key (id)
+                                                 references tbl_file(id),
+                                             constraint fk_file_chat_message foreign key (message_id)
+                                                 references tbl_chat_message(id)
+);
+create index if not exists idx_file_chat_message on tbl_file_chat (message_id);

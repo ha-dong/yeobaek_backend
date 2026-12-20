@@ -25,6 +25,7 @@ public interface TogetherMapper {
     public Long selectIdForUpdate(Long id);
     public void update(TogetherDTO togetherDTO);
     public void updateStatus(@Param("id") Long id, @Param("togetherStatus") String togetherStatus);
-    public void updateStatusToEnded();
+    public List<Long> updateStatusToEnded(); // 모임 마감 채팅 막기: void → 끝낸 모임 번호들 (대화방에 알리려고)
+    public List<TogetherDTO> selectEndedByMember(@Param("viewerId") Long viewerId, @Param("limit") int limit); // 끝난 모임 수첩 저장: 내가 참여했던 끝난 모임
 
 }
