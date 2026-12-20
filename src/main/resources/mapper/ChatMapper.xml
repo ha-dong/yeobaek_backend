@@ -36,11 +36,13 @@
         select cm.id, cm.chat_id, cm.sender_id, cm.message, cm.message_type, cm.created_datetime, cm.updated_datetime, /* 메세지 수정 시각 */
                coalesce(m.member_alias, '여행자') as sender_alias, /* 본명 대신 닉네임 */
                (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = cm.sender_id) as sender_avatar_url, /* //추가 [알림] 보낸 사람 프로필 사진 (없으면 null → 화면은 닉네임 첫 글자). 참여자 명단(TogetherMemberMapper)과 같은 방법 */
-               tm.together_role as sender_role /* 모임장이면 host → 화면에 "· 모임장" */
+               tm.together_role as sender_role, /* 모임장이면 host → 화면에 "· 모임장" */
+               case when fc.id is not null then '/api/together/' || c.together_id || '/chat/photos/' || fc.id end as image_url /* 채팅 사진 추가: 사진 메세지면 사진 주소, 아니면 null */
         from tbl_chat_message cm
         join tbl_chat c on c.id = cm.chat_id
         join tbl_member m on m.id = cm.sender_id
         left join tbl_together_member tm on tm.together_id = c.together_id and tm.member_id = cm.sender_id /* 나간 사람이면 역할 null */
+        left join tbl_file_chat fc on fc.message_id = cm.id /* 채팅 사진 추가: 사진이 붙은 메세지면 사진 번호 */
         where cm.id = #{id}
     </select>
 
@@ -56,11 +58,13 @@
         select cm.id, cm.chat_id, cm.sender_id, cm.message, cm.message_type, cm.created_datetime, cm.updated_datetime, /* 메세지 수정 시각 */
                coalesce(m.member_alias, '여행자') as sender_alias,
                (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = cm.sender_id) as sender_avatar_url, /* //추가 [알림] 보낸 사람 프로필 사진 (없으면 null → 화면은 닉네임 첫 글자). 참여자 명단(TogetherMemberMapper)과 같은 방법 */
-               tm.together_role as sender_role
+               tm.together_role as sender_role,
+               case when fc.id is not null then '/api/together/' || c.together_id || '/chat/photos/' || fc.id end as image_url /* 채팅 사진 추가: 사진 메세지면 사진 주소, 아니면 null */
         from tbl_chat_message cm
         join tbl_chat c on c.id = cm.chat_id
         join tbl_member m on m.id = cm.sender_id
         left join tbl_together_member tm on tm.together_id = c.together_id and tm.member_id = cm.sender_id
+        left join tbl_file_chat fc on fc.message_id = cm.id /* 채팅 사진 추가: 사진이 붙은 메세지면 사진 번호 */
         where c.together_id = #{togetherId}
           and cm.sender_id = #{memberId}
           and cm.message_type = 'NOTICE'
@@ -72,7 +76,8 @@
         select cm.id, cm.chat_id, cm.sender_id, cm.message, cm.message_type, cm.created_datetime, cm.updated_datetime, /* 메세지 수정 시각 */
                coalesce(m.member_alias, '여행자') as sender_alias,
                (select '/api/files/' || max(fm.id) from tbl_file_member fm where fm.member_id = cm.sender_id) as sender_avatar_url, /* //추가 [알림] 보낸 사람 프로필 사진 (없으면 null → 화면은 닉네임 첫 글자). 참여자 명단(TogetherMemberMapper)과 같은 방법 */
-               sender_tm.together_role as sender_role
+               sender_tm.together_role as sender_role,
+               case when fc.id is not null then '/api/together/' || c.together_id || '/chat/photos/' || fc.id end as image_url /* 채팅 사진 추가: 사진 메세지면 사진 주소, 아니면 null */
         from tbl_chat c
         join tbl_together_member me /* me = 보는 사람의 참여 기록 (참여 안 했으면 0줄 → 메시지 0개) */
           on me.together_id = c.together_id
@@ -84,10 +89,28 @@
         left join tbl_together_member sender_tm
           on sender_tm.together_id = c.together_id
          and sender_tm.member_id = cm.sender_id
+        left join tbl_file_chat fc on fc.message_id = cm.id /* 채팅 사진 추가: 사진이 붙은 메세지면 사진 번호 */
         where c.together_id = #{togetherId}
           and cm.id &gt; #{after} /* 화면이 이미 가진 번호보다 새 것만 → 3초마다 물어볼 때 새 메시지만 옴 */
         order by cm.id /* 오래된 것 → 최신 */
         limit #{limit}
+    </select>
+
+    <insert id="insertMessageFile"> /* 채팅 사진 추가: 사진(tbl_file) 과 메세지 연결 → ChatService.sendPhoto */
+        insert into tbl_file_chat (id, message_id)
+        values (#{fileId}, #{messageId})
+    </insert>
+
+    <select id="selectVisiblePhoto" resultType="com.app.yeoback_backend.dto.FileDTO"> /* 채팅 사진 추가: 보는 사람이 볼 수 있는 사진만 (이 모임 참여자 + 들어온 뒤에 올라온 사진) → ChatService.getPhoto */
+        select f.id, f.original_name, f.file_name, f.file_path, f.file_size, f.created_datetime
+        from tbl_file_chat fc
+        join tbl_file f on f.id = fc.id
+        join tbl_chat_message cm on cm.id = fc.message_id
+        join tbl_chat c on c.id = cm.chat_id
+        join tbl_together_member me on me.together_id = c.together_id and me.member_id = #{viewerId} /* 참여 안 했으면 0줄 */
+        where fc.id = #{fileId}
+          and c.together_id = #{togetherId} /* 다른 모임 사진 번호를 넣어도 안 열림 */
+          and cm.created_datetime &gt;= me.created_datetime /* 메세지 목록과 같은 규칙: 들어오기 전 사진은 안 보임 */
     </select>
 
 </mapper>

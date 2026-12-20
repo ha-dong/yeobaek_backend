@@ -2,6 +2,7 @@
 package com.app.yeoback_backend.mapper; // 이 파일이 들어 있는 폴더(패키지) 이름
 
 import com.app.yeoback_backend.dto.ChatMessageDTO; // 메시지 한 개 양식
+import com.app.yeoback_backend.dto.FileDTO; // 채팅 사진 추가
 import org.apache.ibatis.annotations.Mapper; // 이 인터페이스를 같은 이름(namespace)의 XML 과 연결
 import org.apache.ibatis.annotations.Param; // 파라미터가 2개 이상일 때 XML 의 #{이름} 과 짝지어 주는 이름표
 
@@ -21,4 +22,6 @@ public interface ChatMapper { // 인터페이스 = 메서드 이름만 있고 �
                                                       @Param("viewerId") Long viewerId, // 누가 보는지 (이 사람이 들어온 시각 이후만)
                                                       @Param("after") Long after, // 이 번호보다 큰(새) 메시지만
                                                       @Param("limit") int limit); // 한 번에 최대 몇 개
+    public void insertMessageFile(@Param("fileId") Long fileId, @Param("messageId") Long messageId); // 채팅 사진 추가: 사진과 메세지 연결
+    public Optional<FileDTO> selectVisiblePhoto(@Param("togetherId") Long togetherId, @Param("viewerId") Long viewerId, @Param("fileId") Long fileId); // 채팅 사진 추가: 볼 수 있는 사진 한 장
 }

@@ -3,7 +3,9 @@ package com.app.yeoback_backend.service; // 이 파일이 들어 있는 폴더(�
 
 import com.app.yeoback_backend.common.exception.ApiException; // 상태코드 + 안내 문구를 화면에 전달하는 예외
 import com.app.yeoback_backend.dto.ChatMessageDTO; // 메시지 한 개 양식
+import com.app.yeoback_backend.dto.FileDTO; // 채팅 사진 추가
 import com.app.yeoback_backend.dto.TogetherDTO; // 모임 한 개 양식
+import com.app.yeoback_backend.mapper.FileMapper; // 채팅 사진 추가: tbl_file 기록
 import com.app.yeoback_backend.repository.ChatDAO; // 채팅 DB 심부름꾼
 import com.app.yeoback_backend.repository.TogetherDAO; // 모임 DB 심부름꾼
 import com.app.yeoback_backend.repository.TogetherMemberDAO; // 참여자 DB 심부름꾼
@@ -11,6 +13,7 @@ import lombok.RequiredArgsConstructor; // final 칸을 채우는 생성자 자�
 import org.springframework.http.HttpStatus; // 400 · 403 · 404 · 409 같은 상태코드 이름표
 import org.springframework.stereotype.Service; // Spring 에 "업무 담당 직원" 이라고 등록
 import org.springframework.transaction.annotation.Transactional; // DB 작업을 한 묶음으로 (중간에 오류 나면 전부 되돌림)
+import org.springframework.web.multipart.MultipartFile; // 채팅 사진 추가
 
 import java.util.List; // 여러 개 묶음
 
@@ -20,11 +23,14 @@ import java.util.List; // 여러 개 묶음
 public class ChatService { // 클래스 시작
     private static final int PAGE_SIZE = 200; // 한 번에 보내 주는 메시지 최대 개수
     private static final int MAX_LENGTH = 300; // 메시지 최대 글자 수 (화면 입력칸 maxLength 와 같게)
+    private static final String PHOTO_TEXT = "사진을 보냈어요."; // 채팅 사진 추가: 사진 메세지의 글 (알림 배너 · 종 시트에 보임)
 
     private final ChatDAO chatDAO; // 채팅 DB
     private final TogetherDAO togetherDAO; // 모임 DB (모임이 있는지, 끝났는지)
     private final TogetherMemberDAO togetherMemberDAO; // 참여자 DB (참여한 사람인지)
     private final ChatEventSender chatEventSender; // //추가 저장한 메시지를 참여자 전원의 개인 함으로 배달 (웹소켓)
+    private final FileStorageService fileStorageService; // 채팅 사진 추가: 사진을 폴더에 저장 (프로필 · 모임 사진과 같은 직원)
+    private final FileMapper fileMapper; // 채팅 사진 추가: tbl_file 기록
 
     // 메시지 읽기: 이 사람이 "들어온 시각 이후" 의 메시지만 (그 전 대화는 SQL 에서 아예 빼요)
     @Transactional(readOnly = true) // 읽기만 하는 묶음 (실수로 바꾸는 일이 없게)
@@ -61,6 +67,46 @@ public class ChatService { // 클래스 시작
         return saved; // REST 로 보낸 경우 응답으로도 돌려줌
     } // 메서드 끝
 
+    // 채팅 사진 추가: 사진 한 장 보내기 → 저장 후 참여자 전원에게 웹소켓 배달
+    public ChatMessageDTO sendPhoto(Long togetherId, Long memberId, MultipartFile file) {
+        TogetherDTO together = findTogether(togetherId); // 없는 모임이면 404
+        checkMember(togetherId, memberId); // 참여 안 한 사람이면 403
+        if ("ended".equals(together.getTogetherStatus())) { // 끝난 모임이면 409
+            throw new ApiException(HttpStatus.CONFLICT, "ended", "끝난 모임에는 사진을 보낼 수 없어요.");
+        }
+        Long chatId = chatDAO.findChatId(togetherId); // 채팅방 번호 (없으면 만듦, send 와 같음)
+        if (chatId == null) {
+            chatDAO.createChat(togetherId);
+            chatId = chatDAO.findChatId(togetherId);
+        }
+
+        FileDTO photo = fileStorageService.saveImage(file); // 폴더에 저장 (jpg · png · webp · gif, 5MB 이하만)
+        try {
+            fileMapper.insert(photo); // tbl_file 기록 → photo.id 에 새 번호
+            ChatMessageDTO dto = new ChatMessageDTO();
+            dto.setChatId(chatId);
+            dto.setSenderId(memberId); // 보낸 사람 = 로그인한 사람
+            dto.setMessage(PHOTO_TEXT);
+            dto.setMessageType("IMAGE");
+            chatDAO.saveMessage(dto); // 메세지 저장 → dto.id
+            chatDAO.saveMessageFile(photo.getId(), dto.getId()); // 사진 ↔ 메세지 연결 (tbl_file_chat)
+            ChatMessageDTO saved = chatDAO.findMessage(dto.getId()).orElse(dto); // 닉네임 · 시각 · 사진 주소까지 채운 모양
+            chatEventSender.message(togetherId, together.getTogetherTitle(), together.getMemberId(), saved, null); // 참여자 전원에게 배달 (DB 확정 뒤)
+            return saved;
+        } catch (RuntimeException e) {
+            fileStorageService.delete(photo); // 실패하면 DB 는 @Transactional 이 되돌리고, 폴더 파일은 직접 지움
+            throw e;
+        }
+    }
+
+    // 채팅 사진 추가: 사진 보기 (참여자이고, 들어온 뒤에 올라온 사진만)
+    @Transactional(readOnly = true)
+    public FileDTO getPhoto(Long togetherId, Long memberId, Long fileId) {
+        checkMember(togetherId, memberId); // 참여 안 한 사람이면 403
+        return chatDAO.findVisiblePhoto(togetherId, memberId, fileId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "not_found", "사진을 찾을 수 없어요.")); // 없거나 볼 수 없는 사진
+    }
+
     // 메세지 수정: 내 메세지만 가능, 기존 메세지 덮어쓰기 후 수정된 메세지 돌려줌
     public ChatMessageDTO edit(Long togetherId, Long memberId, Long messageId, String message) {
         TogetherDTO together = findTogether(togetherId); // 없는 모임이면 404
@@ -86,6 +132,11 @@ public class ChatService { // 클래스 시작
         ChatMessageDTO saved = chatDAO.findMessage(messageId).orElse(origin);
         chatEventSender.edited(togetherId, saved); // 참여자 화면에 수정 메세지 바로 반영 (웹소켓 EDIT)
         return saved;
+    }
+
+    // 모임 마감 채팅 막기: 모임 상태가 바뀌면 참여자 대화방에 바로 알림 (TogetherService.changeStatus · endFinished 가 부름)
+    public void notifyStatus(Long togetherId, String togetherStatus) {
+        chatEventSender.status(togetherId, togetherStatus);
     }
 
     // 메세지 글 검사 (보내기 · 수정 같이 씀)

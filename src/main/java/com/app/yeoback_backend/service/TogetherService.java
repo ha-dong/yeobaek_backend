@@ -95,6 +95,11 @@ public class TogetherService {
         return togetherDAO.findWithoutPlace(viewerId, MAP_LIMIT);
     }
 
+    // 끝난 모임 수첩 저장: 내가 참여했던 끝난 모임 (수첩의 그날 "저장된 대화")
+    public List<TogetherDTO> getEnded(Long viewerId) {
+        return togetherDAO.findEndedByMember(viewerId, MAP_LIMIT);
+    }
+
     // 모임 고치기 (모임장만)
     @LogStatus
     public void modify(TogetherDTO togetherDTO, Long memberId) {
@@ -127,11 +132,13 @@ public class TogetherService {
             throw conflict("ended", "끝난 모임은 다시 열 수 없어요.");
         }
         togetherDAO.updateStatus(togetherId, togetherStatus);
+        chatService.notifyStatus(togetherId, togetherStatus); // 모임 마감 채팅 막기: 대화방에 있는 참여자 화면도 바로 바뀜 (ended → 입력칸 잠김)
     }
 
     // 끝나는 시간이 지난 모임을 완료로 (TogetherScheduler 가 5분마다 부름)
     public void endFinished() {
-        togetherDAO.updateStatusToEnded();
+        List<Long> endedIds = togetherDAO.updateStatusToEnded(); // 모임 마감 채팅 막기: 방금 끝난 모임 번호들
+        endedIds.forEach(id -> chatService.notifyStatus(id, "ended")); // 시간이 지나 끝난 모임도 대화방 입력칸 잠금
     }
 
     // 모임 들어가기 (화면의 "모임 대화 들어가기" 를 처음 누를 때)
@@ -275,9 +282,10 @@ public class TogetherService {
     }
 
     // //추가 모임 여행 취향: 화면(GatheringCreate.tsx TASTES)과 같은 목록만 받음
+    // 취향 통일: 14개 → 13개 (축제 · 조용한 뺌, 무계획의 더함 = 화면 "즉흥") · 프로필 tbl_preference + tbl_vibe 와 같은 값
     private static final List<String> TASTES = List.of(
-            "힐링", "풍경", "자연", "디저트", "먹거리", "여유로운", "조용한",
-            "활동", "쇼핑", "캠핑", "축제", "로컬", "활기찬", "계획적인");
+            "힐링", "풍경", "자연", "먹거리", "디저트", "쇼핑", "로컬", "활동", "캠핑",
+            "여유로운", "활기찬", "무계획의", "계획적인");
     private static final int MAX_TASTES = 5; // 최대 5개 (화면 "모임의 여행 취향 (0/5)")
 
     // //추가 "힐링, 디저트,힐링" → "힐링,디저트" (앞뒤 빈칸 · 겹친 것 정리). 안 골랐으면 null
