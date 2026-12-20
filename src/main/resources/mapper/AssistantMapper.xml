@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.app.yeoback_backend.mapper.AssistantMapper">
+
+    <!-- 회원 이름 · 번호는 AI 에 보내지 않으므로 꺼내지 않는다 -->
+    <select id="selectGatherings" resultType="com.app.yeoback_backend.dto.TogetherDTO">
+        select *
+        from (select g.id, g.place_name, g.together_title, g.together_content,
+                     g.together_purpose, g.together_area, g.together_max_member, g.together_tastes,
+                     g.together_start_date, g.together_end_date, g.together_status,
+                     (select count(*) from tbl_together_member tm where tm.together_id = g.id) as member_count,
+                     exists (select 1 from tbl_together_member tm
+                             where tm.together_id = g.id and tm.member_id = #{viewerId}) as joined,
+                     <!-- 내가 모임장일 때만 내 번호 (다른 모임장은 알 필요가 없다) -->
+                     (select tm.member_id from tbl_together_member tm
+                      where tm.together_id = g.id and tm.member_id = #{viewerId} and tm.together_role = 'host'
+                      limit 1) as member_id
+              from tbl_get_together g
+              where g.together_status &lt;&gt; 'ended'
+                and g.together_end_date &gt;= now()) t
+        where t.joined
+           or (t.together_status = 'open' and t.member_count &lt; t.together_max_member)
+        order by t.together_start_date, t.id
+        limit #{limit}
+    </select>
+
+    <!-- 끝난 내 여행: 수첩에 저장했거나(finish) 끝난 날이 지난 여행. 하루에 한 줄 -->
+    <select id="selectNotes" resultType="com.app.yeoback_backend.dto.AssistantNoteDTO">
+        select t.id as trip_id, t.trip_title, dest.destination_name,
+               t.trip_start_date::date as trip_start_date,
+               t.trip_end_date::date as trip_end_date,
+               t.trip_status = 'finish' as saved,
+               d.trip_day::date as trip_day,
+               n.note_sentence,
+               (select string_agg(coalesce(p.place_name, s.schedule_title), ', ' order by s.schedule_start_time, s.id)
+                from tbl_trip_note_visit v
+                         join tbl_schedule s on s.id = v.schedule_id
+                         left join tbl_place p on p.id = s.place_id
+                where v.note_id = n.id) as visited,
+               (select string_agg(coalesce(p.place_name, s.schedule_title), ', ' order by s.schedule_start_time, s.id)
+                from tbl_schedule s
+                         left join tbl_place p on p.id = s.place_id
+                where s.trip_day_id = d.id) as planned
+        from (select *
+              from tbl_trip
+              where member_id = #{memberId}
+                and (trip_status = 'finish' or (trip_status = 'save' and trip_end_date::date &lt; current_date))
+              order by trip_start_date desc, id desc
+              limit #{tripLimit}) t
+                 left join tbl_destination dest on dest.id = t.destination_id
+                 left join tbl_trip_day d on d.trip_id = t.id
+                 left join tbl_trip_note n on n.trip_day_id = d.id and n.member_id = #{memberId}
+        order by t.trip_start_date desc, t.id desc, d.trip_day
+    </select>
+
+    <!-- 몇 개의 낱말이 들어 있는지. position 이라서 % · _ 도 글자 그대로 찾는다 -->
+    <sql id="postMatches">
+        <foreach collection="keywords" item="k" open="(" separator=" + " close=")">
+            case when position(lower(#{k}) in lower(concat_ws(' ', b.post_title, b.post_content, p.place_name, p.place_address))) > 0
+                 then 1 else 0 end
+        </foreach>
+    </sql>
+
+    <select id="searchPosts" resultMap="com.app.yeoback_backend.mapper.PostMapper.postWithPlace">
+        select left(b.post_content, 200) as post_content,
+               <include refid="com.app.yeoback_backend.mapper.PostMapper.postColumns"/>
+        from tbl_post b
+                 join tbl_member m on m.id = b.member_id
+                 left join tbl_place p on p.id = b.place_id
+        where not b.post_hidden
+          and <include refid="postMatches"/> > 0
+        order by <include refid="postMatches"/> desc, like_count desc, b.id desc
+        limit #{limit}
+    </select>
+
+    <select id="selectMyPosts" resultMap="com.app.yeoback_backend.mapper.PostMapper.postWithPlace">
+        select left(b.post_content, 200) as post_content,
+               <include refid="com.app.yeoback_backend.mapper.PostMapper.postColumns"/>
+        from tbl_post b
+                 join tbl_member m on m.id = b.member_id
+                 left join tbl_place p on p.id = b.place_id
+        where b.member_id = #{viewerId}
+          and not b.post_hidden
+        order by b.id desc
+        limit #{limit}
+    </select>
+
+    <!-- 추천한 회원 = 글쓴이 + 좋아요를 누른 회원 (PostMapper.selectRecommendedPlaces 와 같은 방법) -->
+    <select id="selectPlaces" resultType="com.app.yeoback_backend.dto.PostPlaceDTO">
+        with rec as (
+            select b.id as post_id, b.member_id, b.place_id, b.place_kind
+            from tbl_post b
+                     join tbl_place p on p.id = b.place_id
+            where b.post_category = 'place'
+              and not b.post_hidden
+            <foreach collection="keywords" item="k" open="and (" separator=" or " close=")">
+                position(lower(#{k}) in lower(concat_ws(' ', p.place_name, p.place_address, b.post_title))) > 0
+            </foreach>
+        ),
+        fans as (
+            select place_id, member_id from rec
+            union
+            select r.place_id, l.member_id from rec r join tbl_post_like l on l.post_id = r.post_id
+        )
+        select p.id, p.place_name, p.place_address,
+               (select mode() within group (order by r.place_kind) from rec r where r.place_id = p.id) as place_kind,
+               count(*) as recommend_count
+        from fans f
+                 join tbl_place p on p.id = f.place_id
+        group by p.id
+        order by recommend_count desc, p.id desc
+        limit #{limit}
+    </select>
+</mapper>
