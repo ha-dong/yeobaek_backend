@@ -6,12 +6,12 @@ import com.app.yeoback_backend.repository.PostDAO;
 import com.app.yeoback_backend.repository.ScheduleDAO;
 import com.app.yeoback_backend.repository.TripDAO;
 import com.app.yeoback_backend.repository.TripDayDAO;
-import com.app.yeoback_backend.service.recommend.LlmClient;
+import com.app.yeoback_backend.dto.RecommendAiDTO.*;
+import com.app.yeoback_backend.service.ai.AiServerClient;
 import com.app.yeoback_backend.service.recommend.PlaceSearchClient;
 import com.app.yeoback_backend.util.PlaceScorer.Candidate;
 import com.app.yeoback_backend.util.PlaceScorer.LatLng;
 import com.app.yeoback_backend.util.PlaceScorer.PlaceKind;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +32,7 @@ class RecommendServiceTest {
     TripDayDAO tripDayDAO = mock(TripDayDAO.class);
     TripDAO tripDAO = mock(TripDAO.class);
     PostDAO postDAO = mock(PostDAO.class);
-    FakeLlm llm = new FakeLlm();
+    FakeAi ai = new FakeAi();
     FakeSearch search = new FakeSearch();
     RecommendService service;
 
@@ -56,12 +56,12 @@ class RecommendServiceTest {
             search.places.add(found("m" + i, "식당" + i, PlaceKind.MEAL));
             search.places.add(found("c" + i, "카페" + i, PlaceKind.CAFE));
         }
-        service = new RecommendService(List.of(search), llm, scheduleDAO, tripDayDAO, tripDAO, postDAO, new ObjectMapper(), 3);
+        service = new RecommendService(List.of(search), ai, scheduleDAO, tripDayDAO, tripDAO, postDAO, 3);
     }
 
     @Test
-    void AI_키가_없으면_점수_상위_5곳을_기본_문장으로_준다() {
-        llm.available = false;
+    void AI_서버를_못_쓰면_점수_상위_5곳을_기본_문장으로_준다() {
+        ai.answer = null;
 
         RecommendDTO result = service.recommend(1L, 7L);
 
@@ -74,11 +74,9 @@ class RecommendServiceTest {
     }
 
     @Test
-    void LLM이_고른_것_중_후보에_없는_id와_중복은_버린다() {
-        llm.answer = """
-                {"picks":[{"id":"c2","reason":"점심 먹기 좋아요","stayMinutes":50},
-                          {"id":"c99","reason":"없는 곳","stayMinutes":30},
-                          {"id":"c2","reason":"중복","stayMinutes":30}]}""";
+    void AI가_고른_것_중_후보에_없는_id와_중복은_버린다() {
+        ai.answer = new GapResponse(List.of(new AiPick("c2", "점심 먹기 좋아요", 50),
+                new AiPick("c99", "없는 곳", 30), new AiPick("c2", "중복", 30)));
 
         RecommendDTO result = service.recommend(1L, 7L);
 
@@ -89,18 +87,19 @@ class RecommendServiceTest {
         assertThat(result.getPicks()).extracting(p -> p.getPlace().getPlaceName()).doesNotHaveDuplicates();
         assertThat(result.getPicks().get(0).getReason()).isEqualTo("점심 먹기 좋아요");
         assertThat(result.getPicks().get(0).getStayMinutes()).isEqualTo(50);
-        // LLM 에 보낸 데이터: 후보는 10곳 이하, 짧은 id 로
-        assertThat(llm.lastUser).contains("\"id\":\"c1\"").doesNotContain("\"id\":\"c11\"");
+        // AI 에 보낸 데이터: 후보는 10곳 이하, 짧은 id 로
+        assertThat(ai.sent.candidates()).hasSizeLessThanOrEqualTo(10).first().extracting(AiCandidate::id).isEqualTo("c1");
     }
 
     @Test
-    void LLM_답이_깨지면_점수_상위로_대신한다() {
-        llm.answer = "이건 JSON 이 아니에요";
+    void AI가_고른_이유가_비면_기본_문장을_넣는다() {
+        ai.answer = new GapResponse(List.of(new AiPick("c1", " ", null)));
 
         RecommendDTO result = service.recommend(1L, 7L);
 
-        assertThat(result.isAiUsed()).isFalse();
+        assertThat(result.isAiUsed()).isTrue();
         assertThat(result.getPicks()).hasSize(5);
+        assertThat(result.getPicks().get(0).getReason()).contains("여유가 있어요");
     }
 
     @Test
@@ -117,7 +116,7 @@ class RecommendServiceTest {
 
     @Test
     void 하루_횟수를_넘으면_429() {
-        llm.available = false;
+        ai.answer = null;
         for (int i = 0; i < 3; i++) service.recommend(1L, 7L);
 
         assertThatThrownBy(() -> service.recommend(1L, 7L))
@@ -127,7 +126,7 @@ class RecommendServiceTest {
 
     @Test
     void 회원이_추천한_검색_결과는_위로_올라오고_회원_수가_붙는다() {
-        llm.available = false;
+        ai.answer = null;
         members(memberPlace(1L, "c5", "카페5", "cafe", ON_THE_WAY, 5));
 
         RecommendDTO result = service.recommend(1L, 7L);
@@ -141,7 +140,7 @@ class RecommendServiceTest {
 
     @Test
     void 검색에_없는_회원_추천_장소도_후보가_되고_캐시는_바뀌지_않는다() {
-        llm.available = false;
+        ai.answer = null;
         members(memberPlace(9L, null, "숨은 국밥집", "meal", ON_THE_WAY, 3));
 
         var first = service.recommend(1L, 7L).getPicks().get(0);
@@ -155,7 +154,7 @@ class RecommendServiceTest {
 
     @Test
     void 추천받은_곳이라도_일정에_있거나_멀면_나오지_않는다() {
-        llm.available = false;
+        ai.answer = null;
         members(memberPlace(1L, null, "해운대해수욕장", "sight", new LatLng(35.1587, 129.1604), 9),
                 memberPlace(2L, null, "먼 곳", "meal", new LatLng(35.3000, 129.1400), 9));
 
@@ -165,7 +164,7 @@ class RecommendServiceTest {
 
     @Test
     void 이름이_같고_가까우면_같은_곳으로_본다() {
-        llm.available = false;
+        ai.answer = null;
         members(memberPlace(1L, null, "식당 1", "meal", ON_THE_WAY, 2));
 
         assertThat(service.recommend(1L, 7L).getPicks()).noneMatch(p -> p.getPlace().getPlaceName().equals("식당 1"))
@@ -174,7 +173,7 @@ class RecommendServiceTest {
 
     @Test
     void 회원_추천을_못_읽어도_추천은_나온다() {
-        llm.available = false;
+        ai.answer = null;
         when(postDAO.findRecommendedPlaces(anyDouble(), anyDouble(), anyDouble(), anyDouble(), anyInt()))
                 .thenThrow(new IllegalStateException("db"));
         assertThat(service.recommend(1L, 7L).getPicks()).hasSize(5);
@@ -214,16 +213,17 @@ class RecommendServiceTest {
         return new PlaceSearchClient.Found(new Candidate(id, name, ON_THE_WAY, kind, null, null, null), "부산 수영구", id, null);
     }
 
-    static class FakeLlm implements LlmClient {
-        boolean available = true;
-        String answer = "{\"picks\":[]}";
-        String lastUser;
+    /** answer 가 null 이면 파이썬 서버를 쓸 수 없는 상태 */
+    static class FakeAi extends AiServerClient {
+        GapResponse answer = new GapResponse(List.of());
+        GapRequest sent;
 
-        public boolean available() { return available; }
+        FakeAi() { super("http://127.0.0.1:1", ""); }
 
-        public Optional<String> generateJson(String system, String user, Map<String, Object> schema) {
-            lastUser = user;
-            return Optional.of(answer);
+        @Override
+        public Optional<GapResponse> pickForGap(GapRequest request) {
+            sent = request;
+            return Optional.ofNullable(answer);
         }
     }
 
