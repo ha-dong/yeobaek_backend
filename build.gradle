@@ -18,6 +18,10 @@ repositories {
     mavenCentral()
 }
 
+// 문자 발송(SOLAPI sdk 1.0.3)이 쓰는 Kotlin 버전. Spring Boot 기본값(1.9.25 / 1.6.3)이면 발송할 때 AbstractMethodError 가 난다
+ext['kotlin.version'] = '2.2.10'
+ext['kotlin-serialization.version'] = '1.9.0'
+
 dependencies {
     implementation 'org.apache.httpcomponents.client5:httpclient5:5.4.1'
 
