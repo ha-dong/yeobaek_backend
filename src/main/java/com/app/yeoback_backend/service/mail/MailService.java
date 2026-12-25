@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 /**
  * 이메일 인증코드 발송
  *  - Gmail SMTP (spring.mail.*) 사용, 발신 주소는 spring.mail.username
+ *  - mail.relay.url 이 있으면 SMTP 대신 HTTPS(MailRelayClient)로 보낸다 (메일 포트가 막힌 배포 서버용)
  *    코드 생성·비교는 VerificationService 가 서버에서 하고, 여기서는 발송만 한다.
  */
 @Service
@@ -19,11 +20,18 @@ import org.springframework.stereotype.Service;
 public class MailService {
 
     private final JavaMailSender javaMailSender;
+    private final MailRelayClient mailRelayClient;
 
     @Value("${spring.mail.username:}")
     private String senderEmail;
 
     public void sendCode(String email, String title, String code, long ttlMinutes) {
+        if (mailRelayClient.isEnabled()) {
+            mailRelayClient.sendCode(email, title, code, ttlMinutes);
+            log.info("verification mail sent (relay)");
+            return;
+        }
+
         try {
             MimeMessage mimeMessage = javaMailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(mimeMessage, false, "UTF-8");
