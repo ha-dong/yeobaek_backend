@@ -182,7 +182,7 @@ public class TripService {
     // 일차 제목 수정
     public void updateDay(TripDayDTO tripDayDTO, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayDTO.getId())
-                .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
+                .orElseThrow(() -> notFound("일차를 찾지 못했어요."));
         checkEditable(findMyTrip(day.getTripId(), memberId));
         tripDayDAO.update(tripDayDTO);
     }
@@ -208,7 +208,7 @@ public class TripService {
     // 일정 수정
     public void updateSchedule(ScheduleDTO scheduleDTO, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(scheduleDTO.getId())
-                .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
+                .orElseThrow(() -> notFound("일정을 찾지 못했어요."));
         checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         // 장소를 새로 골랐으면 찾거나 저장해서 연결 (장소를 지웠으면 placeId 가 null 로 온다)
         savePlace(scheduleDTO);
@@ -218,7 +218,7 @@ public class TripService {
     // 일정 삭제
     public void deleteSchedule(Long id, Long memberId) {
         ScheduleDTO schedule = scheduleDAO.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("일정을 찾을 수 없습니다."));
+                .orElseThrow(() -> notFound("일정을 찾지 못했어요."));
         checkEditable(checkMyDay(schedule.getTripDayId(), memberId));
         scheduleDAO.delete(id);
     }
@@ -232,12 +232,16 @@ public class TripService {
                 .orElseThrow(() -> new IllegalArgumentException("회원을 찾을 수 없습니다."));
     }
 
+    private ApiException notFound(String message) {
+        return new ApiException(HttpStatus.NOT_FOUND, "not_found", message);
+    }
+
     // 내 여행인지 확인하고 가져오기
     private TripDTO findMyTrip(Long id, Long memberId) {
         TripDTO tripDTO = tripDAO.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("여행을 찾을 수 없습니다."));
+                .orElseThrow(() -> notFound("여행을 찾지 못했어요."));
         if (!tripDTO.getMemberId().equals(memberId)) {
-            throw new IllegalArgumentException("내 여행만 볼 수 있습니다.");
+            throw new ApiException(HttpStatus.FORBIDDEN, "forbidden", "내 여행만 볼 수 있어요.");
         }
         return tripDTO;
     }
@@ -245,7 +249,7 @@ public class TripService {
     // 일차가 내 여행에 속하는지 확인 → 그 여행
     private TripDTO checkMyDay(Long tripDayId, Long memberId) {
         TripDayDTO day = tripDayDAO.findById(tripDayId)
-                .orElseThrow(() -> new IllegalArgumentException("일차를 찾을 수 없습니다."));
+                .orElseThrow(() -> notFound("일차를 찾지 못했어요."));
         return findMyTrip(day.getTripId(), memberId);
     }
 

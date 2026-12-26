@@ -28,7 +28,7 @@ where not exists (select 1 from tbl_place p where p.place_name = v.name);
 with trip as (
     insert into tbl_trip (member_id, destination_id, departure_id, trip_category, trip_title,
                           trip_start_date, trip_end_date, trip_status)
-    values (51,
+    values (2,
             (select id from tbl_destination where destination_name = '경주' and destination_type = 'city'),
             (select id from tbl_destination where destination_name = '대한민국' and destination_type = 'country'),
             'domestic', '천년 고도 경주 2박 3일', '2026-12-13', '2026-12-15', 'save')
@@ -44,7 +44,7 @@ with trip as (
     returning id, trip_day
 )
 insert into tbl_schedule (trip_day_id, member_id, place_id, schedule_title, schedule_start_time, schedule_memo)
-select days.id, 51,
+select days.id, 2,
        (select p.id from tbl_place p where p.place_name = s.place order by p.id limit 1),
        s.place, days.trip_day + s.at, s.memo
 from days
@@ -69,5 +69,5 @@ select t.id, t.trip_title, t.trip_status, count(distinct d.id) as days, count(s.
 from tbl_trip t
 join tbl_trip_day d on d.trip_id = t.id
 left join tbl_schedule s on s.trip_day_id = d.id
-where t.member_id = 51 and t.trip_title = '천년 고도 경주 2박 3일'
+where t.member_id = 2 and t.trip_title = '천년 고도 경주 2박 3일'
 group by t.id order by t.id desc limit 1;

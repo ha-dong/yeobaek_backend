@@ -16,7 +16,8 @@ public class AuthorizationHandler implements AccessDeniedHandler {
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException) throws IOException, ServletException {
         log.error("Access Denied: {}", accessDeniedException.getMessage());
         if(request.getRequestURI().startsWith("/api/")){
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED, accessDeniedException.getMessage());
+            // 로그인은 했지만 권한이 없는 경우 (401 로 보내면 화면이 로그아웃시킨다)
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, accessDeniedException.getMessage());
         }else{
             response.sendRedirect("/member/join");
         }
